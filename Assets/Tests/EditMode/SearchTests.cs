@@ -16,7 +16,7 @@ namespace Chess.Core.Tests
         [TearDown]
         public void RestoreDefaultSearchFlags()
         {
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
             MinimaxSearch.ResetTTStats();
         }
 
@@ -149,6 +149,47 @@ namespace Chess.Core.Tests
 
             Assert.IsFalse(result.Aborted);
             Assert.IsFalse(result.HasUsablePartialResult);
+        }
+
+        [Test]
+        public void Quiescence_QuietPosition_PicksALegalMove()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            var board = FenParser.Parse(FenParserTests.StartFen);
+            var searchResult = MinimaxSearch.FindBestMove(board, depth: 1);
+
+            var legalMoves = new List<Move>(64);
+            MoveGenerator.GenerateLegal(board, legalMoves);
+            Assert.That(legalMoves.Any(legalMove => legalMove.ToString() == searchResult.BestMove.ToString()),
+                $"qsearch on the start position must still return a legal move, got '{searchResult.BestMove}'");
+        }
+
+        [Test]
+        public void Quiescence_AvoidsHangingCapture_WhereStaticEvalAlonePicksIt()
+        {
+            var board = FenParser.Parse("4k3/8/8/5n2/3p4/8/3Q4/4K3 w - - 0 1");
+
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: false);
+            var withoutQsearch = MinimaxSearch.FindBestMove(board, depth: 1);
+            Assert.AreEqual(Square.FromAlgebraic("d4"), withoutQsearch.BestMove.ToSquare,
+                "without qsearch, naive depth-1 should grab the defended pawn (no recapture seen)");
+
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            var withQsearch = MinimaxSearch.FindBestMove(board, depth: 1);
+            Assert.AreNotEqual(Square.FromAlgebraic("d4"), withQsearch.BestMove.ToSquare,
+                "qsearch should see the knight recapture and refuse Qxd4 (queen for pawn)");
+        }
+
+        [Test]
+        public void Quiescence_HonoursDeadline()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            var board = FenParser.Parse(KiwipeteFen);
+            var elapsedTimer = Stopwatch.StartNew();
+            var oneMillisecondDeadline = new SearchDeadline(elapsedTimer, deadlineMilliseconds: 1);
+            var abortedResult = MinimaxSearch.FindBestMove(board, depth: 4, oneMillisecondDeadline);
+            Assert.IsTrue(abortedResult.Aborted);
+            Assert.Less(elapsedTimer.ElapsedMilliseconds, 500);
         }
     }
 }

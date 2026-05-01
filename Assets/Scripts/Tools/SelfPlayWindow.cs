@@ -18,6 +18,7 @@ namespace Chess.Tools
                 UseTranspositionTable = true,
                 UseMoveOrdering = true,
                 UseMagicBitboards = true,
+                UseQuiescence = true,
                 Depth = 4
             };
             var baselineConfig = new EngineConfig
@@ -26,6 +27,7 @@ namespace Chess.Tools
                 UseTranspositionTable = false,
                 UseMoveOrdering = false,
                 UseMagicBitboards = false,
+                UseQuiescence = false,
                 Depth = 4
             };
 

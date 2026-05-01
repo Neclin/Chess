@@ -15,6 +15,7 @@ namespace Chess.Tools
         public bool UseTranspositionTable = true;
         public bool UseMoveOrdering = true;
         public bool UseMagicBitboards = true;
+        public bool UseQuiescence = true;
         public int Depth = 4;
         public int TimeMs = 0;
     }
@@ -26,11 +27,12 @@ namespace Chess.Tools
 
         public static readonly Dictionary<string, EngineConfig> NamedConfigs = new Dictionary<string, EngineConfig>(StringComparer.OrdinalIgnoreCase)
         {
-            ["baseline"] = new EngineConfig { Name = "baseline", UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = false },
-            ["tt"]       = new EngineConfig { Name = "tt",       UseTranspositionTable = true,  UseMoveOrdering = false, UseMagicBitboards = false },
-            ["ordering"] = new EngineConfig { Name = "ordering", UseTranspositionTable = false, UseMoveOrdering = true,  UseMagicBitboards = false },
-            ["magic"]    = new EngineConfig { Name = "magic",    UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = true  },
-            ["full"]     = new EngineConfig { Name = "full",     UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true  }
+            ["baseline"]         = new EngineConfig { Name = "baseline",         UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false },
+            ["tt"]               = new EngineConfig { Name = "tt",               UseTranspositionTable = true,  UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false },
+            ["ordering"]         = new EngineConfig { Name = "ordering",         UseTranspositionTable = false, UseMoveOrdering = true,  UseMagicBitboards = false, UseQuiescence = false },
+            ["magic"]            = new EngineConfig { Name = "magic",            UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = true,  UseQuiescence = false },
+            ["full_no_qsearch"]  = new EngineConfig { Name = "full_no_qsearch",  UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = false },
+            ["full"]             = new EngineConfig { Name = "full",             UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = true  }
         };
 
         public static EngineConfig CloneNamedConfig(string configurationName, int searchDepth, int timeBudgetMs)
@@ -43,6 +45,7 @@ namespace Chess.Tools
                 UseTranspositionTable = template.UseTranspositionTable,
                 UseMoveOrdering = template.UseMoveOrdering,
                 UseMagicBitboards = template.UseMagicBitboards,
+                UseQuiescence = template.UseQuiescence,
                 Depth = searchDepth,
                 TimeMs = timeBudgetMs
             };
@@ -63,7 +66,8 @@ namespace Chess.Tools
             MinimaxSearch.ConfigFlags(
                 sideConfig.UseTranspositionTable,
                 sideConfig.UseMoveOrdering,
-                sideConfig.UseMagicBitboards);
+                sideConfig.UseMagicBitboards,
+                sideConfig.UseQuiescence);
             return sideConfig.TimeMs > 0
                 ? IterativeDeepening.Search(board, maxDepth: 64, timeMs: sideConfig.TimeMs).BestMove
                 : MinimaxSearch.FindBestMove(board, sideConfig.Depth).BestMove;

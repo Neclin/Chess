@@ -35,7 +35,8 @@ namespace Chess.Core.Search
         UseTranspositionTable = 1,
         UseMoveOrdering = 2,
         UseMagicBitboards = 4,
-        All = UseTranspositionTable | UseMoveOrdering | UseMagicBitboards
+        UseQuiescence = 8,
+        All = UseTranspositionTable | UseMoveOrdering | UseMagicBitboards | UseQuiescence
     }
 
     public static class MinimaxSearch
@@ -48,12 +49,13 @@ namespace Chess.Core.Search
 
         private static TranspositionTable _transpositionTable = new TranspositionTable(sizeMegabytes: 64);
 
-        public static void ConfigFlags(bool useTranspositionTable, bool useMoveOrdering, bool useMagicBitboards)
+        public static void ConfigFlags(bool useTranspositionTable, bool useMoveOrdering, bool useMagicBitboards, bool useQuiescence)
         {
             SearchFeatureFlags configuredFlags = SearchFeatureFlags.None;
             if (useTranspositionTable) configuredFlags |= SearchFeatureFlags.UseTranspositionTable;
             if (useMoveOrdering) configuredFlags |= SearchFeatureFlags.UseMoveOrdering;
             if (useMagicBitboards) configuredFlags |= SearchFeatureFlags.UseMagicBitboards;
+            if (useQuiescence) configuredFlags |= SearchFeatureFlags.UseQuiescence;
             Features = configuredFlags;
             SlidingAttacks.UseMagicBitboards = useMagicBitboards;
         }
@@ -139,7 +141,12 @@ namespace Chess.Core.Search
             nodesVisited++;
             if ((nodesVisited & DeadlineCheckIntervalMask) == 0 && deadline.IsExpired)
                 throw new SearchAbortedException();
-            if (depth == 0) return Evaluator.Evaluate(board);
+            if (depth == 0)
+            {
+                return ((Features & SearchFeatureFlags.UseQuiescence) != 0)
+                    ? Quiescence(board, alpha, beta, ref nodesVisited, deadline)
+                    : Evaluator.Evaluate(board);
+            }
 
             int originalAlpha = alpha;
             bool useTranspositionTable = (Features & SearchFeatureFlags.UseTranspositionTable) != 0;
@@ -199,6 +206,41 @@ namespace Chess.Core.Search
             }
 
             return bestScore;
+        }
+
+        private static int Quiescence(BoardState board, int alpha, int beta, ref long nodesVisited, SearchDeadline deadline)
+        {
+            nodesVisited++;
+            if ((nodesVisited & DeadlineCheckIntervalMask) == 0 && deadline.IsExpired)
+                throw new SearchAbortedException();
+
+            int standPatScore = Evaluator.Evaluate(board);
+            if (standPatScore >= beta) return beta;
+            if (standPatScore > alpha) alpha = standPatScore;
+
+            var captureMoves = new List<Move>(32);
+            MoveGenerator.GenerateLegalCaptures(board, captureMoves);
+            if ((Features & SearchFeatureFlags.UseMoveOrdering) != 0)
+                OrderMoves(board, captureMoves, transpositionBestMove: default);
+
+            foreach (var captureMove in captureMoves)
+            {
+                var undoInfo = MoveExecutor.MakeMove(board, captureMove);
+                int score;
+                try
+                {
+                    score = -Quiescence(board, -beta, -alpha, ref nodesVisited, deadline);
+                }
+                finally
+                {
+                    MoveExecutor.UnmakeMove(board, captureMove, undoInfo);
+                }
+
+                if (score >= beta) return beta;
+                if (score > alpha) alpha = score;
+            }
+
+            return alpha;
         }
 
         private static void OrderMoves(BoardState board, List<Move> moves, Move transpositionBestMove)
