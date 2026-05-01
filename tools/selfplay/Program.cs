@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Chess.Core.Board;
 using Chess.Core.Rules;
 using Chess.Core.Search;
 using Chess.Tools;
@@ -21,6 +22,7 @@ namespace Chess.SelfPlay
             int timeBudgetMs = ParseIntFlag(commandLineArguments, "--time-ms", defaultValue: 0);
             int searchDepth = ParseIntFlag(commandLineArguments, "--depth", defaultValue: timeBudgetMs > 0 ? 64 : 4);
             string openingsPath = ParseStringFlag(commandLineArguments, "--openings", defaultValue: null);
+            bool verboseMoveTrace = ParseBoolFlag(commandLineArguments, "--verbose-moves");
             string runTimestamp = DateTime.Now.ToString("yyyyMMdd-HHmm");
             string outputDirectory = ParseStringFlag(commandLineArguments, "--out",
                 defaultValue: Path.GetFullPath(Path.Combine("docs", "data", "selfplay", runTimestamp)));
@@ -37,7 +39,7 @@ namespace Chess.SelfPlay
             {
                 if (commandLineArguments.Length < 3)
                 {
-                    Console.Error.WriteLine("usage: pair <configA> <configB> [--games N] [--depth D] [--time-ms N] [--openings path] [--book path] [--out path]");
+                    Console.Error.WriteLine("usage: pair <configA> <configB> [--games N] [--depth D] [--time-ms N] [--openings path] [--book path] [--out path] [--verbose-moves]");
                     return 2;
                 }
                 EngineConfig configurationA = ResolveConfig(commandLineArguments[1], searchDepth, timeBudgetMs);
@@ -47,7 +49,7 @@ namespace Chess.SelfPlay
                 Directory.CreateDirectory(outputDirectory);
                 Console.WriteLine($"Chess.SelfPlay pair: {configurationA.Name} vs {configurationB.Name}, games={gamesPerPairing}, {searchDescriptor}");
                 var allMatchResults = new List<SelfPlayArena.MatchResult>(gamesPerPairing);
-                RunPairingWithProgress(configurationA, configurationB, gamesPerPairing, openingFens, outputDirectory, allMatchResults);
+                RunPairingWithProgress(configurationA, configurationB, gamesPerPairing, openingFens, outputDirectory, allMatchResults, verboseMoveTrace);
 
                 string summary = SelfPlayArena.Summarise(allMatchResults, configurationA.Name);
                 Console.WriteLine(summary);
@@ -74,7 +76,7 @@ namespace Chess.SelfPlay
                     Console.WriteLine($"[pairing {completedPairings}/{totalPairings}] {configurationA.Name} vs {configurationB.Name}");
 
                     var pairingResults = new List<SelfPlayArena.MatchResult>(gamesPerPairing);
-                    RunPairingWithProgress(configurationA, configurationB, gamesPerPairing, openingFens, outputDirectory, pairingResults);
+                    RunPairingWithProgress(configurationA, configurationB, gamesPerPairing, openingFens, outputDirectory, pairingResults, verboseMoveTrace);
 
                     pairingSummaries.Add(ComputePairingSummary(configurationA, configurationB, pairingResults));
                     Console.WriteLine($"  {SelfPlayArena.Summarise(pairingResults, configurationA.Name)}");
@@ -89,7 +91,8 @@ namespace Chess.SelfPlay
 
         private static void RunPairingWithProgress(EngineConfig configurationA, EngineConfig configurationB, int games,
                                                     string[] openingFens, string parentOutputDirectory,
-                                                    List<SelfPlayArena.MatchResult> accumulatedResults)
+                                                    List<SelfPlayArena.MatchResult> accumulatedResults,
+                                                    bool verboseMoveTrace)
         {
             string pairingDirectory = Path.Combine(parentOutputDirectory, $"{configurationA.Name}-vs-{configurationB.Name}");
             Directory.CreateDirectory(pairingDirectory);
@@ -107,8 +110,10 @@ namespace Chess.SelfPlay
                 string whiteName = aPlaysWhite ? configurationA.Name : configurationB.Name;
                 string blackName = aPlaysWhite ? configurationB.Name : configurationA.Name;
 
+                Action<SelfPlayArena.MoveTrace> moveTraceCallback = verboseMoveTrace ? PrintMoveTrace : null;
+
                 var perGameStopwatch = Stopwatch.StartNew();
-                var matchResult = SelfPlayArena.PlayGame(whiteConfig, blackConfig, openingFen, whiteName, blackName);
+                var matchResult = SelfPlayArena.PlayGame(whiteConfig, blackConfig, openingFen, whiteName, blackName, moveTraceCallback);
                 perGameStopwatch.Stop();
                 accumulatedResults.Add(matchResult);
 
@@ -118,6 +123,13 @@ namespace Chess.SelfPlay
 
                 Console.WriteLine($"  game {gameIndex + 1}/{games}: {whiteName}(W) vs {blackName}(B) → {matchResult.Outcome} after {matchResult.Plies} plies ({FormatDuration(perGameStopwatch.Elapsed.TotalSeconds)})");
             }
+        }
+
+        private static void PrintMoveTrace(SelfPlayArena.MoveTrace trace)
+        {
+            string sideLetter = trace.SideToMove == PieceColor.White ? "W" : "B";
+            string scoreText = trace.Score >= 0 ? $"+{trace.Score}" : trace.Score.ToString(CultureInfo.InvariantCulture);
+            Console.WriteLine($"    ply {trace.Ply,3} {sideLetter} {trace.SideName,-16} {trace.Move} d={trace.DepthReached} score={scoreText} nodes={trace.Nodes} t={trace.ElapsedMilliseconds}ms");
         }
 
         private sealed class PairingSummary
@@ -227,6 +239,14 @@ namespace Chess.SelfPlay
                     return commandLineArguments[argumentIndex + 1];
             }
             return defaultValue;
+        }
+
+        private static bool ParseBoolFlag(string[] commandLineArguments, string flagName)
+        {
+            foreach (string argument in commandLineArguments)
+                if (string.Equals(argument, flagName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
 
         private static void LoadOpeningBookIfRequested(string openingBookPath)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using Chess.Core.Board;
 using Chess.Core.Moves;
@@ -61,16 +62,68 @@ namespace Chess.Tools
             public List<Move> Moves = new List<Move>();
         }
 
-        public static Move ChooseMove(BoardState board, EngineConfig sideConfig)
+        public readonly struct ChooseMoveResult
+        {
+            public readonly Move Move;
+            public readonly int DepthReached;
+            public readonly int Score;
+            public readonly long Nodes;
+            public readonly long ElapsedMilliseconds;
+
+            public ChooseMoveResult(Move move, int depthReached, int score, long nodes, long elapsedMilliseconds)
+            {
+                Move = move;
+                DepthReached = depthReached;
+                Score = score;
+                Nodes = nodes;
+                ElapsedMilliseconds = elapsedMilliseconds;
+            }
+        }
+
+        public sealed class MoveTrace
+        {
+            public int Ply;
+            public PieceColor SideToMove;
+            public string SideName;
+            public Move Move;
+            public int DepthReached;
+            public int Score;
+            public long Nodes;
+            public long ElapsedMilliseconds;
+        }
+
+        public static Move ChooseMove(BoardState board, EngineConfig sideConfig) =>
+            ChooseMoveDetailed(board, sideConfig).Move;
+
+        public static ChooseMoveResult ChooseMoveDetailed(BoardState board, EngineConfig sideConfig)
         {
             MinimaxSearch.ConfigFlags(
                 sideConfig.UseTranspositionTable,
                 sideConfig.UseMoveOrdering,
                 sideConfig.UseMagicBitboards,
                 sideConfig.UseQuiescence);
-            return sideConfig.TimeMs > 0
-                ? IterativeDeepening.Search(board, maxDepth: 64, timeMs: sideConfig.TimeMs).BestMove
-                : MinimaxSearch.FindBestMove(board, sideConfig.Depth).BestMove;
+
+            var stopwatch = Stopwatch.StartNew();
+            if (sideConfig.TimeMs > 0)
+            {
+                var iterativeResult = IterativeDeepening.Search(board, maxDepth: 64, timeMs: sideConfig.TimeMs);
+                stopwatch.Stop();
+                return new ChooseMoveResult(
+                    iterativeResult.BestMove,
+                    iterativeResult.DepthReached,
+                    iterativeResult.Score,
+                    iterativeResult.TotalNodes,
+                    stopwatch.ElapsedMilliseconds);
+            }
+
+            var fixedDepthResult = MinimaxSearch.FindBestMove(board, sideConfig.Depth);
+            stopwatch.Stop();
+            return new ChooseMoveResult(
+                fixedDepthResult.BestMove,
+                sideConfig.Depth,
+                fixedDepthResult.Score,
+                fixedDepthResult.NodesVisited,
+                stopwatch.ElapsedMilliseconds);
         }
 
         public static List<MatchResult> RunMatch(EngineConfig configurationA, EngineConfig configurationB, int games,
@@ -97,7 +150,12 @@ namespace Chess.Tools
         }
 
         public static MatchResult PlayGame(EngineConfig whiteConfig, EngineConfig blackConfig,
-                                            string startFen, string whiteName, string blackName)
+                                            string startFen, string whiteName, string blackName) =>
+            PlayGame(whiteConfig, blackConfig, startFen, whiteName, blackName, onMove: null);
+
+        public static MatchResult PlayGame(EngineConfig whiteConfig, EngineConfig blackConfig,
+                                            string startFen, string whiteName, string blackName,
+                                            Action<MoveTrace> onMove)
         {
             var board = FenParser.Parse(startFen);
             var matchResult = new MatchResult
@@ -119,11 +177,25 @@ namespace Chess.Tools
                     return matchResult;
                 }
 
-                EngineConfig sideToMoveConfig = board.SideToMove == PieceColor.White ? whiteConfig : blackConfig;
-                Move chosenMove = ChooseMove(board, sideToMoveConfig);
+                PieceColor sideToMove = board.SideToMove;
+                EngineConfig sideToMoveConfig = sideToMove == PieceColor.White ? whiteConfig : blackConfig;
+                ChooseMoveResult moveResult = ChooseMoveDetailed(board, sideToMoveConfig);
 
-                MoveExecutor.MakeMove(board, chosenMove);
-                matchResult.Moves.Add(chosenMove);
+                if (onMove != null)
+                    onMove(new MoveTrace
+                    {
+                        Ply = plyIndex + 1,
+                        SideToMove = sideToMove,
+                        SideName = sideToMove == PieceColor.White ? whiteName : blackName,
+                        Move = moveResult.Move,
+                        DepthReached = moveResult.DepthReached,
+                        Score = moveResult.Score,
+                        Nodes = moveResult.Nodes,
+                        ElapsedMilliseconds = moveResult.ElapsedMilliseconds
+                    });
+
+                MoveExecutor.MakeMove(board, moveResult.Move);
+                matchResult.Moves.Add(moveResult.Move);
             }
 
             matchResult.Outcome = GameResult.DrawByFiftyMoveRule;
