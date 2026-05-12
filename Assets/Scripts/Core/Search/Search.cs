@@ -70,10 +70,15 @@ namespace Chess.Core.Search
 
         public static SearchResult FindBestMove(BoardState board, int depth)
         {
-            return FindBestMove(board, depth, default);
+            return FindBestMove(board, depth, default, default);
         }
 
         public static SearchResult FindBestMove(BoardState board, int depth, SearchDeadline deadline)
+        {
+            return FindBestMove(board, depth, deadline, default);
+        }
+
+        public static SearchResult FindBestMove(BoardState board, int depth, SearchDeadline deadline, Move previousIterationBestMove)
         {
             if (OpeningBook.Enabled
                 && OpeningBook.Default != null
@@ -98,6 +103,11 @@ namespace Chess.Core.Search
                 int terminalScore = GameStateChecker.InCheck(board) ? -MateScore : 0;
                 return new SearchResult(default, terminalScore, 0);
             }
+
+            if ((Features & SearchFeatureFlags.UseMoveOrdering) != 0)
+                OrderMoves(board, legalMoves, previousIterationBestMove);
+            else
+                HoistPreviousIterationBestMove(legalMoves, previousIterationBestMove);
 
             try
             {
@@ -241,6 +251,23 @@ namespace Chess.Core.Search
             }
 
             return alpha;
+        }
+
+        private static void HoistPreviousIterationBestMove(List<Move> legalMoves, Move previousIterationBestMove)
+        {
+            if (previousIterationBestMove.FromSquare == previousIterationBestMove.ToSquare) return;
+            for (int legalMoveIndex = 1; legalMoveIndex < legalMoves.Count; legalMoveIndex++)
+            {
+                Move legalMove = legalMoves[legalMoveIndex];
+                if (legalMove.FromSquare == previousIterationBestMove.FromSquare
+                    && legalMove.ToSquare == previousIterationBestMove.ToSquare
+                    && legalMove.Flags == previousIterationBestMove.Flags)
+                {
+                    legalMoves.RemoveAt(legalMoveIndex);
+                    legalMoves.Insert(0, legalMove);
+                    return;
+                }
+            }
         }
 
         private static void OrderMoves(BoardState board, List<Move> moves, Move transpositionBestMove)

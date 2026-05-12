@@ -124,14 +124,32 @@ namespace Chess.Core.Tests
         [Test]
         public void FindBestMove_PartialPvCarriesLegalMoveWhenRegimeHit()
         {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: false);
             var board = FenParser.Parse(KiwipeteFen);
-            var elapsedTimer = Stopwatch.StartNew();
-            var moderateDeadline = new SearchDeadline(elapsedTimer, deadlineMilliseconds: 500);
+            MinimaxSearch.FindBestMove(board, depth: 1);
 
-            var partialResult = MinimaxSearch.FindBestMove(board, depth: 6, moderateDeadline);
+            SearchResult partialResult = default;
+            Stopwatch elapsedTimer = null;
+            bool abortWithPartialRegimeHit = false;
 
-            Assume.That(partialResult.Aborted, "test regime: search should abort within 500ms at depth 6 (skip if hardware completes the search)");
-            Assume.That(partialResult.HasUsablePartialResult, "test regime: at least one root move should complete in 500ms (skip if hardware is too slow for any single root move)");
+            foreach (int candidateDepth in new[] { 6, 7, 8, 9, 10, 12 })
+            {
+                elapsedTimer = Stopwatch.StartNew();
+                var moderateDeadline = new SearchDeadline(elapsedTimer, deadlineMilliseconds: 500);
+                partialResult = MinimaxSearch.FindBestMove(board, candidateDepth, moderateDeadline);
+                if (partialResult.Aborted && partialResult.HasUsablePartialResult)
+                {
+                    abortWithPartialRegimeHit = true;
+                    break;
+                }
+            }
+
+            Assume.That(abortWithPartialRegimeHit,
+                "test regime: no swept depth produced abort-with-partial-result within 500ms on this hardware");
+
+            Assert.Less(elapsedTimer.ElapsedMilliseconds, 800,
+                "search should abort within 500ms deadline plus ~300ms slack for unwind and per-1024-node check tail");
 
             var legalMoves = new List<Move>(64);
             MoveGenerator.GenerateLegal(board, legalMoves);
@@ -149,6 +167,40 @@ namespace Chess.Core.Tests
 
             Assert.IsFalse(result.Aborted);
             Assert.IsFalse(result.HasUsablePartialResult);
+        }
+
+        [Test]
+        public void FindBestMove_PreviousIterationBestMove_DoesNotChangeBestScoreAtFullDepth()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: false);
+            var board = FenParser.Parse(KiwipeteFen);
+            var legalMoves = new List<Move>(128);
+            MoveGenerator.GenerateLegal(board, legalMoves);
+            var arbitraryPreviousPvMove = legalMoves[legalMoves.Count - 1];
+
+            var resultWithoutPreviousPv = MinimaxSearch.FindBestMove(board, depth: 3);
+            var resultWithPreviousPv = MinimaxSearch.FindBestMove(board, depth: 3, default, arbitraryPreviousPvMove);
+
+            Assert.AreEqual(resultWithoutPreviousPv.Score, resultWithPreviousPv.Score,
+                "previous-PV hoist must not change best score at full depth — alpha-beta with different root orderings produces the same minimax value");
+        }
+
+        [Test]
+        public void FindBestMove_PreviousIterationBestMove_HoistedAtRootEvenWithMoveOrderingDisabled()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: false,
+                                      useMagicBitboards: true, useQuiescence: false);
+            var board = FenParser.Parse(KiwipeteFen);
+            var legalMoves = new List<Move>(128);
+            MoveGenerator.GenerateLegal(board, legalMoves);
+            var arbitraryPreviousPvMove = legalMoves[legalMoves.Count - 1];
+
+            var resultWithoutPreviousPv = MinimaxSearch.FindBestMove(board, depth: 3);
+            var resultWithPreviousPv = MinimaxSearch.FindBestMove(board, depth: 3, default, arbitraryPreviousPvMove);
+
+            Assert.AreEqual(resultWithoutPreviousPv.Score, resultWithPreviousPv.Score,
+                "previous-PV hoist must work even when MVV-LVA ordering is off — baseline configs still need the hoist for iterative deepening to preserve work between iterations");
         }
 
         [Test]

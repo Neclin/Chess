@@ -44,7 +44,7 @@ namespace Chess.Core.Search
 
             for (int depth = 1; depth <= maxDepth; depth++)
             {
-                SearchResult iterationResult = MinimaxSearch.FindBestMove(board, depth, deadline);
+                SearchResult iterationResult = MinimaxSearch.FindBestMove(board, depth, deadline, bestMoveFound);
                 totalNodesAcrossIterations += iterationResult.NodesVisited;
 
                 if (iterationResult.Aborted)
