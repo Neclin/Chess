@@ -44,6 +44,7 @@ namespace Chess.Core.Search
         public const int MateScore = 1_000_000;
         public const int Infinity = 10_000_000;
         private const long DeadlineCheckIntervalMask = 1023;
+        private const int MaxQuiescencePly = 8;
 
         public static SearchFeatureFlags Features = SearchFeatureFlags.All;
 
@@ -117,7 +118,7 @@ namespace Chess.Core.Search
                     int score;
                     try
                     {
-                        score = -AlphaBeta(board, depth - 1, -beta, -alpha, ref nodesVisited, deadline);
+                        score = -AlphaBeta(board, depth - 1, -beta, -alpha, ref nodesVisited, deadline, plyFromRoot: 1);
                     }
                     finally
                     {
@@ -146,7 +147,7 @@ namespace Chess.Core.Search
             return new SearchResult(bestMoveFromCompletedRootMoves, bestScoreFromCompletedRootMoves, nodesVisited);
         }
 
-        private static int AlphaBeta(BoardState board, int depth, int alpha, int beta, ref long nodesVisited, SearchDeadline deadline)
+        private static int AlphaBeta(BoardState board, int depth, int alpha, int beta, ref long nodesVisited, SearchDeadline deadline, int plyFromRoot)
         {
             nodesVisited++;
             if ((nodesVisited & DeadlineCheckIntervalMask) == 0 && deadline.IsExpired)
@@ -154,7 +155,7 @@ namespace Chess.Core.Search
             if (depth == 0)
             {
                 return ((Features & SearchFeatureFlags.UseQuiescence) != 0)
-                    ? Quiescence(board, alpha, beta, ref nodesVisited, deadline)
+                    ? Quiescence(board, alpha, beta, ref nodesVisited, deadline, plyFromRoot, quiescencePly: 0)
                     : Evaluator.Evaluate(board);
             }
 
@@ -168,16 +169,17 @@ namespace Chess.Core.Search
                 transpositionBestMove = tableEntry.BestMove;
                 if (tableEntry.Depth >= depth)
                 {
-                    if (tableEntry.Bound == TranspositionBound.Exact) return tableEntry.Score;
-                    if (tableEntry.Bound == TranspositionBound.LowerBound && tableEntry.Score >= beta) return tableEntry.Score;
-                    if (tableEntry.Bound == TranspositionBound.UpperBound && tableEntry.Score <= alpha) return tableEntry.Score;
+                    int adjustedTableScore = AdjustScoreFromTranspositionTable(tableEntry.Score, plyFromRoot);
+                    if (tableEntry.Bound == TranspositionBound.Exact) return adjustedTableScore;
+                    if (tableEntry.Bound == TranspositionBound.LowerBound && adjustedTableScore >= beta) return adjustedTableScore;
+                    if (tableEntry.Bound == TranspositionBound.UpperBound && adjustedTableScore <= alpha) return adjustedTableScore;
                 }
             }
 
             var legalMoves = new List<Move>(64);
             MoveGenerator.GenerateLegal(board, legalMoves);
             if (legalMoves.Count == 0)
-                return GameStateChecker.InCheck(board) ? -MateScore + (1000 - depth) : 0;
+                return GameStateChecker.InCheck(board) ? -MateScore + plyFromRoot : 0;
 
             if (useMoveOrdering) OrderMoves(board, legalMoves, transpositionBestMove);
 
@@ -190,7 +192,7 @@ namespace Chess.Core.Search
                 int score;
                 try
                 {
-                    score = -AlphaBeta(board, depth - 1, -beta, -alpha, ref nodesVisited, deadline);
+                    score = -AlphaBeta(board, depth - 1, -beta, -alpha, ref nodesVisited, deadline, plyFromRoot + 1);
                 }
                 finally
                 {
@@ -212,38 +214,68 @@ namespace Chess.Core.Search
                 if (bestScore <= originalAlpha) bound = TranspositionBound.UpperBound;
                 else if (bestScore >= beta) bound = TranspositionBound.LowerBound;
                 else bound = TranspositionBound.Exact;
-                _transpositionTable.Store(board.ZobristKey, depth, bestScore, bound, bestMoveAtThisNode);
+                int scoreForTranspositionTable = AdjustScoreToTranspositionTable(bestScore, plyFromRoot);
+                _transpositionTable.Store(board.ZobristKey, depth, scoreForTranspositionTable, bound, bestMoveAtThisNode);
             }
 
             return bestScore;
         }
 
-        private static int Quiescence(BoardState board, int alpha, int beta, ref long nodesVisited, SearchDeadline deadline)
+        private static int AdjustScoreToTranspositionTable(int score, int plyFromRoot)
+        {
+            if (score >= MateScore - 1000) return score + plyFromRoot;
+            if (score <= -MateScore + 1000) return score - plyFromRoot;
+            return score;
+        }
+
+        private static int AdjustScoreFromTranspositionTable(int storedScore, int plyFromRoot)
+        {
+            if (storedScore >= MateScore - 1000) return storedScore - plyFromRoot;
+            if (storedScore <= -MateScore + 1000) return storedScore + plyFromRoot;
+            return storedScore;
+        }
+
+        private static int Quiescence(BoardState board, int alpha, int beta, ref long nodesVisited, SearchDeadline deadline, int plyFromRoot, int quiescencePly)
         {
             nodesVisited++;
             if ((nodesVisited & DeadlineCheckIntervalMask) == 0 && deadline.IsExpired)
                 throw new SearchAbortedException();
 
-            int standPatScore = Evaluator.Evaluate(board);
-            if (standPatScore >= beta) return beta;
-            if (standPatScore > alpha) alpha = standPatScore;
+            if (quiescencePly >= MaxQuiescencePly)
+                return Evaluator.Evaluate(board);
 
-            var captureMoves = new List<Move>(32);
-            MoveGenerator.GenerateLegalCaptures(board, captureMoves);
-            if ((Features & SearchFeatureFlags.UseMoveOrdering) != 0)
-                OrderMoves(board, captureMoves, transpositionBestMove: default);
+            bool sideToMoveIsInCheck = GameStateChecker.InCheck(board);
 
-            foreach (var captureMove in captureMoves)
+            var movesToExplore = new List<Move>(48);
+            if (sideToMoveIsInCheck)
             {
-                var undoInfo = MoveExecutor.MakeMove(board, captureMove);
+                MoveGenerator.GenerateLegal(board, movesToExplore);
+                if (movesToExplore.Count == 0)
+                    return -MateScore + plyFromRoot;
+            }
+            else
+            {
+                int standPatScore = Evaluator.Evaluate(board);
+                if (standPatScore >= beta) return beta;
+                if (standPatScore > alpha) alpha = standPatScore;
+
+                MoveGenerator.GenerateLegalTacticalMoves(board, movesToExplore);
+            }
+
+            if ((Features & SearchFeatureFlags.UseMoveOrdering) != 0)
+                OrderMoves(board, movesToExplore, transpositionBestMove: default);
+
+            foreach (var moveToExplore in movesToExplore)
+            {
+                var undoInfo = MoveExecutor.MakeMove(board, moveToExplore);
                 int score;
                 try
                 {
-                    score = -Quiescence(board, -beta, -alpha, ref nodesVisited, deadline);
+                    score = -Quiescence(board, -beta, -alpha, ref nodesVisited, deadline, plyFromRoot + 1, quiescencePly + 1);
                 }
                 finally
                 {
-                    MoveExecutor.UnmakeMove(board, captureMove, undoInfo);
+                    MoveExecutor.UnmakeMove(board, moveToExplore, undoInfo);
                 }
 
                 if (score >= beta) return beta;

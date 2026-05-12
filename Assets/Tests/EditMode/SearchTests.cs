@@ -37,6 +37,33 @@ namespace Chess.Core.Tests
         }
 
         [Test]
+        public void MateInOne_ScoreEncodesDistanceFromRoot()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: false);
+            var board = FenParser.Parse(MateInOneFen);
+            var searchResult = MinimaxSearch.FindBestMove(board, depth: 3);
+
+            Assert.AreEqual(MinimaxSearch.MateScore - 1, searchResult.Score,
+                "mate-in-1 should score exactly MateScore - 1 (mate at plyFromRoot=1) so the encoding is search-depth-independent and TT-stable");
+        }
+
+        [Test]
+        public void MateScore_IdenticalAcrossDifferentSearchDepths()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: false);
+
+            var boardForShallowSearch = FenParser.Parse(MateInOneFen);
+            var boardForDeepSearch = FenParser.Parse(MateInOneFen);
+            var shallowSearch = MinimaxSearch.FindBestMove(boardForShallowSearch, depth: 3);
+            var deepSearch = MinimaxSearch.FindBestMove(boardForDeepSearch, depth: 5);
+
+            Assert.AreEqual(shallowSearch.Score, deepSearch.Score,
+                "mate-in-1 score must be depth-independent (encodes distance-from-root only). Old encoding 1000-depth made deeper searches report a larger magnitude, which is the cause of the TT mate-distance corruption.");
+        }
+
+        [Test]
         public void RootStalemate_ReturnsZeroScore()
         {
             var board = FenParser.Parse("k7/2Q5/1K6/8/8/8/8/8 b - - 0 1");
@@ -201,6 +228,18 @@ namespace Chess.Core.Tests
 
             Assert.AreEqual(resultWithoutPreviousPv.Score, resultWithPreviousPv.Score,
                 "previous-PV hoist must work even when MVV-LVA ordering is off — baseline configs still need the hoist for iterative deepening to preserve work between iterations");
+        }
+
+        [Test]
+        public void Quiescence_DetectsMate_WhenInCheckWithNoLegalMoves()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: true);
+            var board = FenParser.Parse(MateInOneFen);
+            var result = MinimaxSearch.FindBestMove(board, depth: 1);
+
+            Assert.AreEqual(MinimaxSearch.MateScore - 1, result.Score,
+                "depth-1 search with qsearch enabled should find Qe8# — qsearch must detect mate at the leaf (in-check + no legal moves) instead of returning stand-pat");
         }
 
         [Test]

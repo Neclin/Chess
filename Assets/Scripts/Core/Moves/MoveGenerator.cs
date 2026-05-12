@@ -45,6 +45,14 @@ namespace Chess.Core.Moves
                 if (legalMove.IsCapture) captureMoves.Add(legalMove);
         }
 
+        public static void GenerateLegalTacticalMoves(BoardState board, List<Move> tacticalMoves)
+        {
+            var allLegalMoves = new List<Move>(128);
+            GenerateLegal(board, allLegalMoves);
+            foreach (var legalMove in allLegalMoves)
+                if (legalMove.IsCapture || legalMove.IsPromotion) tacticalMoves.Add(legalMove);
+        }
+
         private static void GenerateCastlingMoves(BoardState board, List<Move> moves, PieceColor sideToMove, ulong allOccupancy)
         {
             PieceColor opponentColor = sideToMove == PieceColor.White ? PieceColor.Black : PieceColor.White;
