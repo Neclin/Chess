@@ -60,6 +60,7 @@ namespace Chess.Tools
             public GameResult Outcome;
             public int Plies;
             public List<Move> Moves = new List<Move>();
+            public bool ConfigurationAPlayedWhite;
         }
 
         public readonly struct ChooseMoveResult
@@ -142,9 +143,11 @@ namespace Chess.Tools
                 EngineConfig whiteConfig = configurationAPlaysWhite ? configurationA : configurationB;
                 EngineConfig blackConfig = configurationAPlaysWhite ? configurationB : configurationA;
 
-                matchResults.Add(PlayGame(whiteConfig, blackConfig, openingFen,
-                                          configurationAPlaysWhite ? configurationA.Name : configurationB.Name,
-                                          configurationAPlaysWhite ? configurationB.Name : configurationA.Name));
+                var matchResult = PlayGame(whiteConfig, blackConfig, openingFen,
+                                           configurationAPlaysWhite ? configurationA.Name : configurationB.Name,
+                                           configurationAPlaysWhite ? configurationB.Name : configurationA.Name);
+                matchResult.ConfigurationAPlayedWhite = configurationAPlaysWhite;
+                matchResults.Add(matchResult);
             }
             return matchResults;
         }
@@ -211,10 +214,10 @@ namespace Chess.Tools
                 switch (result.Outcome)
                 {
                     case GameResult.WhiteWinsByCheckmate:
-                        if (result.White == aName) aWins++; else aLosses++;
+                        if (result.ConfigurationAPlayedWhite) aWins++; else aLosses++;
                         break;
                     case GameResult.BlackWinsByCheckmate:
-                        if (result.Black == aName) aWins++; else aLosses++;
+                        if (result.ConfigurationAPlayedWhite) aLosses++; else aWins++;
                         break;
                     default:
                         draws++;

@@ -42,8 +42,10 @@ namespace Chess.Core.Tests
             Assert.AreEqual(2, matchResults.Count);
             Assert.AreEqual("first", matchResults[0].White);
             Assert.AreEqual("second", matchResults[0].Black);
+            Assert.IsTrue(matchResults[0].ConfigurationAPlayedWhite);
             Assert.AreEqual("second", matchResults[1].White);
             Assert.AreEqual("first", matchResults[1].Black);
+            Assert.IsFalse(matchResults[1].ConfigurationAPlayedWhite);
         }
 
         [Test]
@@ -51,9 +53,9 @@ namespace Chess.Core.Tests
         {
             var matchResults = new List<SelfPlayArena.MatchResult>
             {
-                new SelfPlayArena.MatchResult { White = "A", Black = "B", Outcome = GameResult.WhiteWinsByCheckmate },
-                new SelfPlayArena.MatchResult { White = "B", Black = "A", Outcome = GameResult.BlackWinsByCheckmate },
-                new SelfPlayArena.MatchResult { White = "A", Black = "B", Outcome = GameResult.DrawByStalemate }
+                new SelfPlayArena.MatchResult { White = "A", Black = "B", Outcome = GameResult.WhiteWinsByCheckmate, ConfigurationAPlayedWhite = true },
+                new SelfPlayArena.MatchResult { White = "B", Black = "A", Outcome = GameResult.BlackWinsByCheckmate, ConfigurationAPlayedWhite = false },
+                new SelfPlayArena.MatchResult { White = "A", Black = "B", Outcome = GameResult.DrawByStalemate, ConfigurationAPlayedWhite = true }
             };
 
             string summary = SelfPlayArena.Summarise(matchResults, aName: "A");
@@ -62,6 +64,24 @@ namespace Chess.Core.Tests
             StringAssert.Contains("0L", summary);
             StringAssert.Contains("1D", summary);
             StringAssert.Contains("3 games", summary);
+        }
+
+        [Test]
+        public void Summarise_DistinguishesIdenticalConfigNames_UsingSidePlayed()
+        {
+            var matchResults = new List<SelfPlayArena.MatchResult>
+            {
+                new SelfPlayArena.MatchResult { White = "baseline", Black = "baseline", Outcome = GameResult.WhiteWinsByCheckmate, ConfigurationAPlayedWhite = true },
+                new SelfPlayArena.MatchResult { White = "baseline", Black = "baseline", Outcome = GameResult.BlackWinsByCheckmate, ConfigurationAPlayedWhite = true },
+                new SelfPlayArena.MatchResult { White = "baseline", Black = "baseline", Outcome = GameResult.WhiteWinsByCheckmate, ConfigurationAPlayedWhite = false },
+                new SelfPlayArena.MatchResult { White = "baseline", Black = "baseline", Outcome = GameResult.BlackWinsByCheckmate, ConfigurationAPlayedWhite = false }
+            };
+
+            string summary = SelfPlayArena.Summarise(matchResults, aName: "baseline");
+
+            StringAssert.Contains("2W", summary);
+            StringAssert.Contains("2L", summary);
+            StringAssert.Contains("0D", summary);
         }
 
         [Test]

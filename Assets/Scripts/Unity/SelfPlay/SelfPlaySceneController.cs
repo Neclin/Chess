@@ -243,7 +243,8 @@ namespace Chess.Unity
                 Black = blackName,
                 OpeningFen = SelfPlayArena.StartPositionFen,
                 Outcome = result,
-                Plies = _movesInCurrentGame.Count
+                Plies = _movesInCurrentGame.Count,
+                ConfigurationAPlayedWhite = configurationAPlaysWhite
             };
             matchResult.Moves.AddRange(_movesInCurrentGame);
             _sessionResults.Add(matchResult);
@@ -273,12 +274,12 @@ namespace Chess.Unity
             switch (matchResult.Outcome)
             {
                 case GameResult.WhiteWinsByCheckmate:
-                    if (matchResult.White == _configurationA.Name) { _aWins++; _bLosses++; }
+                    if (matchResult.ConfigurationAPlayedWhite) { _aWins++; _bLosses++; }
                     else { _bWins++; _aLosses++; }
                     break;
                 case GameResult.BlackWinsByCheckmate:
-                    if (matchResult.Black == _configurationA.Name) { _aWins++; _bLosses++; }
-                    else { _bWins++; _aLosses++; }
+                    if (matchResult.ConfigurationAPlayedWhite) { _bWins++; _aLosses++; }
+                    else { _aWins++; _bLosses++; }
                     break;
                 default:
                     _draws++;

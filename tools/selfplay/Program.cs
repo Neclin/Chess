@@ -119,6 +119,7 @@ namespace Chess.SelfPlay
                     SelfPlayArena.MatchResult resumedMatch = TryLoadCompletedMatch(pgnPath, whiteName, blackName);
                     if (resumedMatch != null)
                     {
+                        resumedMatch.ConfigurationAPlayedWhite = aPlaysWhite;
                         accumulatedResults.Add(resumedMatch);
                         Console.WriteLine($"  game {gameIndex + 1}/{games}: {whiteName}(W) vs {blackName}(B) → {resumedMatch.Outcome} [resumed from disk]");
                         continue;
@@ -131,6 +132,7 @@ namespace Chess.SelfPlay
                 var perGameStopwatch = Stopwatch.StartNew();
                 var matchResult = SelfPlayArena.PlayGame(whiteConfig, blackConfig, openingFen, whiteName, blackName, moveTraceCallback);
                 perGameStopwatch.Stop();
+                matchResult.ConfigurationAPlayedWhite = aPlaysWhite;
                 accumulatedResults.Add(matchResult);
 
                 File.WriteAllText(pgnPath,
@@ -201,10 +203,10 @@ namespace Chess.SelfPlay
                 switch (result.Outcome)
                 {
                     case GameResult.WhiteWinsByCheckmate:
-                        if (result.White == configurationA.Name) aWins++; else aLosses++;
+                        if (result.ConfigurationAPlayedWhite) aWins++; else aLosses++;
                         break;
                     case GameResult.BlackWinsByCheckmate:
-                        if (result.Black == configurationA.Name) aWins++; else aLosses++;
+                        if (result.ConfigurationAPlayedWhite) aLosses++; else aWins++;
                         break;
                     default:
                         draws++;
