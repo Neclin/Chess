@@ -22,13 +22,16 @@ namespace Chess.SelfPlay
             int timeBudgetMs = ParseIntFlag(commandLineArguments, "--time-ms", defaultValue: 0);
             int searchDepth = ParseIntFlag(commandLineArguments, "--depth", defaultValue: timeBudgetMs > 0 ? 64 : 4);
             string openingsPath = ParseStringFlag(commandLineArguments, "--openings", defaultValue: null);
+            string startFen = ParseStringFlag(commandLineArguments, "--start-fen", defaultValue: null);
             bool verboseMoveTrace = ParseBoolFlag(commandLineArguments, "--verbose-moves");
             bool resumeFromExistingPgns = ParseBoolFlag(commandLineArguments, "--resume");
             string runTimestamp = DateTime.Now.ToString("yyyyMMdd-HHmm");
             string outputDirectory = ParseStringFlag(commandLineArguments, "--out",
                 defaultValue: Path.GetFullPath(Path.Combine("docs", "data", "selfplay", runTimestamp)));
 
-            string[] openingFens = LoadOpeningFensFromFile(openingsPath);
+            string[] openingFens = !string.IsNullOrEmpty(startFen)
+                ? new[] { startFen }
+                : LoadOpeningFensFromFile(openingsPath);
             string openingBookPath = ParseStringFlag(commandLineArguments, "--book", defaultValue: null);
             LoadOpeningBookIfRequested(openingBookPath);
 
@@ -40,7 +43,7 @@ namespace Chess.SelfPlay
             {
                 if (commandLineArguments.Length < 3)
                 {
-                    Console.Error.WriteLine("usage: pair <configA> <configB> [--games N] [--depth D] [--time-ms N] [--openings path] [--book path] [--out path] [--verbose-moves] [--resume]");
+                    Console.Error.WriteLine("usage: pair <configA> <configB> [--games N] [--depth D] [--time-ms N] [--openings path] [--start-fen FEN] [--book path] [--out path] [--verbose-moves] [--resume]");
                     return 2;
                 }
                 EngineConfig configurationA = ResolveConfig(commandLineArguments[1], searchDepth, timeBudgetMs);
