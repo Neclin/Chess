@@ -98,6 +98,7 @@ namespace Chess.Core.Search
             return false;
         }
 
+        // Polyglot reference key set: http://hgm.nubati.net/book_format.html
         private static readonly ulong[] PolyglotRandomConstants = new ulong[TotalKeyCount]
         {
             0x9D39247E33776D41UL, 0x2AF7398005AAA5C7UL, 0x44DB015024623547UL, 0x9C15F73E62A76AE2UL,

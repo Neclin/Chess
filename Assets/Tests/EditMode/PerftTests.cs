@@ -5,6 +5,7 @@ using Chess.Core.Moves;
 
 namespace Chess.Core.Tests
 {
+    // Perft test positions and node counts: https://www.chessprogramming.org/Perft_Results
     public class PerftTests
     {
         [TestCase(FenParserTests.StartFen, 1, 20L)]
