@@ -108,7 +108,7 @@ namespace Chess.Core.Search
             if ((Features & SearchFeatureFlags.UseMoveOrdering) != 0)
                 OrderMoves(board, legalMoves, previousIterationBestMove);
             else
-                HoistPreviousIterationBestMove(legalMoves, previousIterationBestMove);
+                HoistMoveToFront(legalMoves, previousIterationBestMove);
 
             try
             {
@@ -182,6 +182,7 @@ namespace Chess.Core.Search
                 return GameStateChecker.InCheck(board) ? -MateScore + plyFromRoot : 0;
 
             if (useMoveOrdering) OrderMoves(board, legalMoves, transpositionBestMove);
+            else if (useTranspositionTable) HoistMoveToFront(legalMoves, transpositionBestMove);
 
             int bestScore = -Infinity;
             Move bestMoveAtThisNode = default;
@@ -285,15 +286,15 @@ namespace Chess.Core.Search
             return alpha;
         }
 
-        private static void HoistPreviousIterationBestMove(List<Move> legalMoves, Move previousIterationBestMove)
+        private static void HoistMoveToFront(List<Move> legalMoves, Move moveToHoist)
         {
-            if (previousIterationBestMove.FromSquare == previousIterationBestMove.ToSquare) return;
+            if (moveToHoist.FromSquare == moveToHoist.ToSquare) return;
             for (int legalMoveIndex = 1; legalMoveIndex < legalMoves.Count; legalMoveIndex++)
             {
                 Move legalMove = legalMoves[legalMoveIndex];
-                if (legalMove.FromSquare == previousIterationBestMove.FromSquare
-                    && legalMove.ToSquare == previousIterationBestMove.ToSquare
-                    && legalMove.Flags == previousIterationBestMove.Flags)
+                if (legalMove.FromSquare == moveToHoist.FromSquare
+                    && legalMove.ToSquare == moveToHoist.ToSquare
+                    && legalMove.Flags == moveToHoist.Flags)
                 {
                     legalMoves.RemoveAt(legalMoveIndex);
                     legalMoves.Insert(0, legalMove);
