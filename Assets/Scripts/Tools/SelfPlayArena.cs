@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using Chess.Core.Board;
 using Chess.Core.Moves;
@@ -15,6 +16,7 @@ namespace Chess.Tools
         public bool UseTranspositionTable = true;
         public bool UseMoveOrdering = true;
         public bool UseMagicBitboards = true;
+        public bool UseQuiescence = true;
         public int Depth = 4;
         public int TimeMs = 0;
     }
@@ -26,11 +28,13 @@ namespace Chess.Tools
 
         public static readonly Dictionary<string, EngineConfig> NamedConfigs = new Dictionary<string, EngineConfig>(StringComparer.OrdinalIgnoreCase)
         {
-            ["baseline"] = new EngineConfig { Name = "baseline", UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = false },
-            ["tt"]       = new EngineConfig { Name = "tt",       UseTranspositionTable = true,  UseMoveOrdering = false, UseMagicBitboards = false },
-            ["ordering"] = new EngineConfig { Name = "ordering", UseTranspositionTable = false, UseMoveOrdering = true,  UseMagicBitboards = false },
-            ["magic"]    = new EngineConfig { Name = "magic",    UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = true  },
-            ["full"]     = new EngineConfig { Name = "full",     UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true  }
+            ["baseline"]         = new EngineConfig { Name = "baseline",         UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false },
+            ["tt"]               = new EngineConfig { Name = "tt",               UseTranspositionTable = true,  UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false },
+            ["ordering"]         = new EngineConfig { Name = "ordering",         UseTranspositionTable = false, UseMoveOrdering = true,  UseMagicBitboards = false, UseQuiescence = false },
+            ["magic"]            = new EngineConfig { Name = "magic",            UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = true,  UseQuiescence = false },
+            ["tt_ordering"]      = new EngineConfig { Name = "tt_ordering",      UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = false, UseQuiescence = false },
+            ["full_no_qsearch"]  = new EngineConfig { Name = "full_no_qsearch",  UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = false },
+            ["full"]             = new EngineConfig { Name = "full",             UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = true  }
         };
 
         public static EngineConfig CloneNamedConfig(string configurationName, int searchDepth, int timeBudgetMs)
@@ -43,6 +47,7 @@ namespace Chess.Tools
                 UseTranspositionTable = template.UseTranspositionTable,
                 UseMoveOrdering = template.UseMoveOrdering,
                 UseMagicBitboards = template.UseMagicBitboards,
+                UseQuiescence = template.UseQuiescence,
                 Depth = searchDepth,
                 TimeMs = timeBudgetMs
             };
@@ -56,17 +61,73 @@ namespace Chess.Tools
             public GameResult Outcome;
             public int Plies;
             public List<Move> Moves = new List<Move>();
+            public bool ConfigurationAPlayedWhite;
         }
 
-        public static Move ChooseMove(BoardState board, EngineConfig sideConfig)
+        public readonly struct ChooseMoveResult
+        {
+            public readonly Move Move;
+            public readonly int DepthReached;
+            public readonly int Score;
+            public readonly long Nodes;
+            public readonly long ElapsedMilliseconds;
+
+            public ChooseMoveResult(Move move, int depthReached, int score, long nodes, long elapsedMilliseconds)
+            {
+                Move = move;
+                DepthReached = depthReached;
+                Score = score;
+                Nodes = nodes;
+                ElapsedMilliseconds = elapsedMilliseconds;
+            }
+        }
+
+        public sealed class MoveTrace
+        {
+            public int Ply;
+            public PieceColor SideToMove;
+            public string SideName;
+            public Move Move;
+            public int DepthReached;
+            public int Score;
+            public long Nodes;
+            public long ElapsedMilliseconds;
+        }
+
+        public static Move ChooseMove(BoardState board, EngineConfig sideConfig) =>
+            ChooseMoveDetailed(board, sideConfig).Move;
+
+        public static ChooseMoveResult ChooseMoveDetailed(BoardState board, EngineConfig sideConfig)
         {
             MinimaxSearch.ConfigFlags(
                 sideConfig.UseTranspositionTable,
                 sideConfig.UseMoveOrdering,
-                sideConfig.UseMagicBitboards);
-            return sideConfig.TimeMs > 0
-                ? IterativeDeepening.Search(board, maxDepth: 64, timeMs: sideConfig.TimeMs).BestMove
-                : MinimaxSearch.FindBestMove(board, sideConfig.Depth).BestMove;
+                sideConfig.UseMagicBitboards,
+                sideConfig.UseQuiescence);
+
+            MinimaxSearch.ResetTTStats();
+
+            var stopwatch = Stopwatch.StartNew();
+            if (sideConfig.TimeMs > 0)
+            {
+                var iterativeResult = IterativeDeepening.Search(board, maxDepth: 64, timeMs: sideConfig.TimeMs);
+                stopwatch.Stop();
+                return new ChooseMoveResult(
+                    iterativeResult.BestMove,
+                    iterativeResult.DepthReached,
+                    iterativeResult.Score,
+                    iterativeResult.TotalNodes,
+                    stopwatch.ElapsedMilliseconds);
+            }
+
+            var fixedDepthResult = MinimaxSearch.FindBestMove(board, sideConfig.Depth);
+            stopwatch.Stop();
+            return new ChooseMoveResult(
+                fixedDepthResult.BestMove,
+                sideConfig.Depth,
+                fixedDepthResult.Score,
+                fixedDepthResult.NodesVisited,
+                stopwatch.ElapsedMilliseconds);
         }
 
         public static List<MatchResult> RunMatch(EngineConfig configurationA, EngineConfig configurationB, int games,
@@ -85,15 +146,22 @@ namespace Chess.Tools
                 EngineConfig whiteConfig = configurationAPlaysWhite ? configurationA : configurationB;
                 EngineConfig blackConfig = configurationAPlaysWhite ? configurationB : configurationA;
 
-                matchResults.Add(PlayGame(whiteConfig, blackConfig, openingFen,
-                                          configurationAPlaysWhite ? configurationA.Name : configurationB.Name,
-                                          configurationAPlaysWhite ? configurationB.Name : configurationA.Name));
+                var matchResult = PlayGame(whiteConfig, blackConfig, openingFen,
+                                           configurationAPlaysWhite ? configurationA.Name : configurationB.Name,
+                                           configurationAPlaysWhite ? configurationB.Name : configurationA.Name);
+                matchResult.ConfigurationAPlayedWhite = configurationAPlaysWhite;
+                matchResults.Add(matchResult);
             }
             return matchResults;
         }
 
         public static MatchResult PlayGame(EngineConfig whiteConfig, EngineConfig blackConfig,
-                                            string startFen, string whiteName, string blackName)
+                                            string startFen, string whiteName, string blackName) =>
+            PlayGame(whiteConfig, blackConfig, startFen, whiteName, blackName, onMove: null);
+
+        public static MatchResult PlayGame(EngineConfig whiteConfig, EngineConfig blackConfig,
+                                            string startFen, string whiteName, string blackName,
+                                            Action<MoveTrace> onMove)
         {
             var board = FenParser.Parse(startFen);
             var matchResult = new MatchResult
@@ -115,11 +183,25 @@ namespace Chess.Tools
                     return matchResult;
                 }
 
-                EngineConfig sideToMoveConfig = board.SideToMove == PieceColor.White ? whiteConfig : blackConfig;
-                Move chosenMove = ChooseMove(board, sideToMoveConfig);
+                PieceColor sideToMove = board.SideToMove;
+                EngineConfig sideToMoveConfig = sideToMove == PieceColor.White ? whiteConfig : blackConfig;
+                ChooseMoveResult moveResult = ChooseMoveDetailed(board, sideToMoveConfig);
 
-                MoveExecutor.MakeMove(board, chosenMove);
-                matchResult.Moves.Add(chosenMove);
+                if (onMove != null)
+                    onMove(new MoveTrace
+                    {
+                        Ply = plyIndex + 1,
+                        SideToMove = sideToMove,
+                        SideName = sideToMove == PieceColor.White ? whiteName : blackName,
+                        Move = moveResult.Move,
+                        DepthReached = moveResult.DepthReached,
+                        Score = moveResult.Score,
+                        Nodes = moveResult.Nodes,
+                        ElapsedMilliseconds = moveResult.ElapsedMilliseconds
+                    });
+
+                MoveExecutor.MakeMove(board, moveResult.Move);
+                matchResult.Moves.Add(moveResult.Move);
             }
 
             matchResult.Outcome = GameResult.DrawByFiftyMoveRule;
@@ -135,10 +217,10 @@ namespace Chess.Tools
                 switch (result.Outcome)
                 {
                     case GameResult.WhiteWinsByCheckmate:
-                        if (result.White == aName) aWins++; else aLosses++;
+                        if (result.ConfigurationAPlayedWhite) aWins++; else aLosses++;
                         break;
                     case GameResult.BlackWinsByCheckmate:
-                        if (result.Black == aName) aWins++; else aLosses++;
+                        if (result.ConfigurationAPlayedWhite) aLosses++; else aWins++;
                         break;
                     default:
                         draws++;

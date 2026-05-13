@@ -2,6 +2,7 @@ using Chess.Core.Board;
 
 namespace Chess.Core.Search
 {
+    // Material values and piece-square tables: https://www.chessprogramming.org/Simplified_Evaluation_Function
     public static class Evaluator
     {
         public static readonly int[] MaterialValueByPieceType =

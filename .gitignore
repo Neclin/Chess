@@ -75,3 +75,8 @@ tools/**/obj/
 !tools/**/*.csproj
 
 /savegames/
+
+# Polyglot opening book — sourced externally per machine, too large for the repo.
+# Both the asset and its .meta are ignored (overrides the !/Assets/**/*.meta negation above).
+/Assets/Resources/openings.bytes
+/Assets/Resources/openings.bytes.meta

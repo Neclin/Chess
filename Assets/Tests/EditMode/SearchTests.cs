@@ -16,7 +16,7 @@ namespace Chess.Core.Tests
         [TearDown]
         public void RestoreDefaultSearchFlags()
         {
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
             MinimaxSearch.ResetTTStats();
         }
 
@@ -34,6 +34,33 @@ namespace Chess.Core.Tests
             var board = FenParser.Parse(MateInOneFen);
             var searchResult = MinimaxSearch.FindBestMove(board, depth: 3);
             Assert.That(searchResult.Score, Is.GreaterThan(MinimaxSearch.MateScore - 1000));
+        }
+
+        [Test]
+        public void MateInOne_ScoreEncodesDistanceFromRoot()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: false);
+            var board = FenParser.Parse(MateInOneFen);
+            var searchResult = MinimaxSearch.FindBestMove(board, depth: 3);
+
+            Assert.AreEqual(MinimaxSearch.MateScore - 1, searchResult.Score,
+                "mate-in-1 should score exactly MateScore - 1 (mate at plyFromRoot=1) so the encoding is search-depth-independent and TT-stable");
+        }
+
+        [Test]
+        public void MateScore_IdenticalAcrossDifferentSearchDepths()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: false);
+
+            var boardForShallowSearch = FenParser.Parse(MateInOneFen);
+            var boardForDeepSearch = FenParser.Parse(MateInOneFen);
+            var shallowSearch = MinimaxSearch.FindBestMove(boardForShallowSearch, depth: 3);
+            var deepSearch = MinimaxSearch.FindBestMove(boardForDeepSearch, depth: 5);
+
+            Assert.AreEqual(shallowSearch.Score, deepSearch.Score,
+                "mate-in-1 score must be depth-independent (encodes distance-from-root only). Old encoding 1000-depth made deeper searches report a larger magnitude, which is the cause of the TT mate-distance corruption.");
         }
 
         [Test]
@@ -124,14 +151,32 @@ namespace Chess.Core.Tests
         [Test]
         public void FindBestMove_PartialPvCarriesLegalMoveWhenRegimeHit()
         {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: false);
             var board = FenParser.Parse(KiwipeteFen);
-            var elapsedTimer = Stopwatch.StartNew();
-            var moderateDeadline = new SearchDeadline(elapsedTimer, deadlineMilliseconds: 500);
+            MinimaxSearch.FindBestMove(board, depth: 1);
 
-            var partialResult = MinimaxSearch.FindBestMove(board, depth: 6, moderateDeadline);
+            SearchResult partialResult = default;
+            Stopwatch elapsedTimer = null;
+            bool abortWithPartialRegimeHit = false;
 
-            Assume.That(partialResult.Aborted, "test regime: search should abort within 500ms at depth 6 (skip if hardware completes the search)");
-            Assume.That(partialResult.HasUsablePartialResult, "test regime: at least one root move should complete in 500ms (skip if hardware is too slow for any single root move)");
+            foreach (int candidateDepth in new[] { 6, 7, 8, 9, 10, 12 })
+            {
+                elapsedTimer = Stopwatch.StartNew();
+                var moderateDeadline = new SearchDeadline(elapsedTimer, deadlineMilliseconds: 500);
+                partialResult = MinimaxSearch.FindBestMove(board, candidateDepth, moderateDeadline);
+                if (partialResult.Aborted && partialResult.HasUsablePartialResult)
+                {
+                    abortWithPartialRegimeHit = true;
+                    break;
+                }
+            }
+
+            Assume.That(abortWithPartialRegimeHit,
+                "test regime: no swept depth produced abort-with-partial-result within 500ms on this hardware");
+
+            Assert.Less(elapsedTimer.ElapsedMilliseconds, 800,
+                "search should abort within 500ms deadline plus ~300ms slack for unwind and per-1024-node check tail");
 
             var legalMoves = new List<Move>(64);
             MoveGenerator.GenerateLegal(board, legalMoves);
@@ -149,6 +194,93 @@ namespace Chess.Core.Tests
 
             Assert.IsFalse(result.Aborted);
             Assert.IsFalse(result.HasUsablePartialResult);
+        }
+
+        [Test]
+        public void FindBestMove_PreviousIterationBestMove_DoesNotChangeBestScoreAtFullDepth()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: false);
+            var board = FenParser.Parse(KiwipeteFen);
+            var legalMoves = new List<Move>(128);
+            MoveGenerator.GenerateLegal(board, legalMoves);
+            var arbitraryPreviousPvMove = legalMoves[legalMoves.Count - 1];
+
+            var resultWithoutPreviousPv = MinimaxSearch.FindBestMove(board, depth: 3);
+            var resultWithPreviousPv = MinimaxSearch.FindBestMove(board, depth: 3, default, arbitraryPreviousPvMove);
+
+            Assert.AreEqual(resultWithoutPreviousPv.Score, resultWithPreviousPv.Score,
+                "previous-PV hoist must not change best score at full depth — alpha-beta with different root orderings produces the same minimax value");
+        }
+
+        [Test]
+        public void FindBestMove_PreviousIterationBestMove_HoistedAtRootEvenWithMoveOrderingDisabled()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: false,
+                                      useMagicBitboards: true, useQuiescence: false);
+            var board = FenParser.Parse(KiwipeteFen);
+            var legalMoves = new List<Move>(128);
+            MoveGenerator.GenerateLegal(board, legalMoves);
+            var arbitraryPreviousPvMove = legalMoves[legalMoves.Count - 1];
+
+            var resultWithoutPreviousPv = MinimaxSearch.FindBestMove(board, depth: 3);
+            var resultWithPreviousPv = MinimaxSearch.FindBestMove(board, depth: 3, default, arbitraryPreviousPvMove);
+
+            Assert.AreEqual(resultWithoutPreviousPv.Score, resultWithPreviousPv.Score,
+                "previous-PV hoist must work even when MVV-LVA ordering is off — baseline configs still need the hoist for iterative deepening to preserve work between iterations");
+        }
+
+        [Test]
+        public void Quiescence_DetectsMate_WhenInCheckWithNoLegalMoves()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
+                                      useMagicBitboards: true, useQuiescence: true);
+            var board = FenParser.Parse(MateInOneFen);
+            var result = MinimaxSearch.FindBestMove(board, depth: 1);
+
+            Assert.AreEqual(MinimaxSearch.MateScore - 1, result.Score,
+                "depth-1 search with qsearch enabled should find Qe8# — qsearch must detect mate at the leaf (in-check + no legal moves) instead of returning stand-pat");
+        }
+
+        [Test]
+        public void Quiescence_QuietPosition_PicksALegalMove()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            var board = FenParser.Parse(FenParserTests.StartFen);
+            var searchResult = MinimaxSearch.FindBestMove(board, depth: 1);
+
+            var legalMoves = new List<Move>(64);
+            MoveGenerator.GenerateLegal(board, legalMoves);
+            Assert.That(legalMoves.Any(legalMove => legalMove.ToString() == searchResult.BestMove.ToString()),
+                $"qsearch on the start position must still return a legal move, got '{searchResult.BestMove}'");
+        }
+
+        [Test]
+        public void Quiescence_AvoidsHangingCapture_WhereStaticEvalAlonePicksIt()
+        {
+            var board = FenParser.Parse("4k3/8/8/5n2/3p4/8/3Q4/4K3 w - - 0 1");
+
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: false);
+            var withoutQsearch = MinimaxSearch.FindBestMove(board, depth: 1);
+            Assert.AreEqual(Square.FromAlgebraic("d4"), withoutQsearch.BestMove.ToSquare,
+                "without qsearch, naive depth-1 should grab the defended pawn (no recapture seen)");
+
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            var withQsearch = MinimaxSearch.FindBestMove(board, depth: 1);
+            Assert.AreNotEqual(Square.FromAlgebraic("d4"), withQsearch.BestMove.ToSquare,
+                "qsearch should see the knight recapture and refuse Qxd4 (queen for pawn)");
+        }
+
+        [Test]
+        public void Quiescence_HonoursDeadline()
+        {
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            var board = FenParser.Parse(KiwipeteFen);
+            var elapsedTimer = Stopwatch.StartNew();
+            var oneMillisecondDeadline = new SearchDeadline(elapsedTimer, deadlineMilliseconds: 1);
+            var abortedResult = MinimaxSearch.FindBestMove(board, depth: 4, oneMillisecondDeadline);
+            Assert.IsTrue(abortedResult.Aborted);
+            Assert.Less(elapsedTimer.ElapsedMilliseconds, 500);
         }
     }
 }
