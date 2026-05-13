@@ -53,6 +53,14 @@ namespace Chess.Tools
             var csvBuilder = new StringBuilder();
             csvBuilder.AppendLine("position,mode,timeBudgetMs,depthReached,nodes,timeMs,bestMove");
 
+            bool openingBookWasEnabled = OpeningBook.Enabled;
+            OpeningBook.Enabled = false;
+            try
+            {
+            var warmupBoard = FenParser.Parse(BenchmarkPositions[0].Fen);
+            IterativeDeepening.Search(warmupBoard, maxDepth: 64, timeMs: 200);
+            UnityEngine.Debug.Log("[ID] JIT warmup complete");
+
             foreach (var benchmarkPosition in BenchmarkPositions)
             {
                 UnityEngine.Debug.Log($"[ID] === position={benchmarkPosition.PositionName} ({benchmarkPosition.Fen}) ===");
@@ -60,6 +68,7 @@ namespace Chess.Tools
                 foreach (int timeBudgetMs in TimeBudgetsMs)
                 {
                     var board = FenParser.Parse(benchmarkPosition.Fen);
+                    MinimaxSearch.ResetTTStats();
                     var iterationStopwatch = Stopwatch.StartNew();
                     IterativeDeepeningResult deepeningResult = IterativeDeepening.Search(board, maxDepth: 64, timeMs: timeBudgetMs);
                     iterationStopwatch.Stop();
@@ -79,6 +88,7 @@ namespace Chess.Tools
                 foreach (int fixedDepth in FixedDepths)
                 {
                     var board = FenParser.Parse(benchmarkPosition.Fen);
+                    MinimaxSearch.ResetTTStats();
                     var iterationStopwatch = Stopwatch.StartNew();
                     SearchResult searchResult = MinimaxSearch.FindBestMove(board, fixedDepth);
                     iterationStopwatch.Stop();
@@ -102,6 +112,11 @@ namespace Chess.Tools
 
             totalStopwatch.Stop();
             UnityEngine.Debug.Log($"[ID] Wrote {fullOutputPath} in {totalStopwatch.Elapsed.TotalSeconds:F1}s");
+            }
+            finally
+            {
+                OpeningBook.Enabled = openingBookWasEnabled;
+            }
         }
     }
 }
