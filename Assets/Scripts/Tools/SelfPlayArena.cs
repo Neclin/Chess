@@ -104,6 +104,8 @@ namespace Chess.Tools
                 sideConfig.UseMagicBitboards,
                 sideConfig.UseQuiescence);
 
+            MinimaxSearch.ResetTTStats();
+
             var stopwatch = Stopwatch.StartNew();
             if (sideConfig.TimeMs > 0)
             {
