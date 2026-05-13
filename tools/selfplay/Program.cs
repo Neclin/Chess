@@ -13,7 +13,7 @@ namespace Chess.SelfPlay
 {
     public static class Program
     {
-        private static readonly string[] DefaultRoundRobinOrder = { "baseline", "tt", "ordering", "magic", "full_no_qsearch", "full" };
+        private static readonly string[] DefaultRoundRobinOrder = { "baseline", "tt", "ordering", "magic", "tt_ordering", "full_no_qsearch", "full" };
 
         public static int Main(string[] commandLineArguments)
         {

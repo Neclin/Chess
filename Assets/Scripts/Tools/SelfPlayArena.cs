@@ -32,6 +32,7 @@ namespace Chess.Tools
             ["tt"]               = new EngineConfig { Name = "tt",               UseTranspositionTable = true,  UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false },
             ["ordering"]         = new EngineConfig { Name = "ordering",         UseTranspositionTable = false, UseMoveOrdering = true,  UseMagicBitboards = false, UseQuiescence = false },
             ["magic"]            = new EngineConfig { Name = "magic",            UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = true,  UseQuiescence = false },
+            ["tt_ordering"]      = new EngineConfig { Name = "tt_ordering",      UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = false, UseQuiescence = false },
             ["full_no_qsearch"]  = new EngineConfig { Name = "full_no_qsearch",  UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = false },
             ["full"]             = new EngineConfig { Name = "full",             UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = true  }
         };
