@@ -81,5 +81,25 @@ namespace Chess.Core.Tests
             Assert.IsTrue(crossover.AboveCeiling);
             Assert.AreEqual(1500.0, crossover.EstimatedElo, 0.001);
         }
+
+        [Test]
+        public void BuildCsv_EmitsCommentLineHeaderAndOneRowPerLevel()
+        {
+            var levelResults = new List<AnchorLevelResult>
+            {
+                new AnchorLevelResult { UciElo = 1320, Games = 50, TaperedWins = 30, TaperedLosses = 20, Draws = 0 },
+                new AnchorLevelResult { UciElo = 1500, Games = 50, TaperedWins = 20, TaperedLosses = 30, Draws = 0 }
+            };
+            var crossover = new AnchorCrossover(1410.0, belowFloor: false, aboveCeiling: false);
+
+            string csv = StockfishAnchor.BuildCsv(levelResults, crossover, timeMs: 100,
+                stockfishLabel: "Stockfish test", captureDate: new System.DateTime(2026, 5, 16));
+
+            string[] lines = csv.Split(new[] { "\r\n", "\n" }, System.StringSplitOptions.RemoveEmptyEntries);
+            StringAssert.StartsWith("# crossover: tapered ~= 1410 Elo", lines[0]);
+            Assert.AreEqual("uciElo,games,taperedWins,taperedLosses,draws,taperedScorePct,eloDiff,eloMargin", lines[1]);
+            Assert.AreEqual(4, lines.Length);
+            StringAssert.StartsWith("1320,50,30,20,0,", lines[2]);
+        }
     }
 }

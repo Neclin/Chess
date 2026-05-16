@@ -1,5 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
+using Chess.Core.Board;
+using Chess.Core.Moves;
+using Chess.Core.Rules;
+using Chess.Core.Search;
 
 namespace Chess.Tools
 {
@@ -26,6 +31,29 @@ namespace Chess.Tools
             EstimatedElo = estimatedElo;
             BelowFloor = belowFloor;
             AboveCeiling = aboveCeiling;
+        }
+    }
+
+    public enum AnchorOutcome { TaperedWin, TaperedLoss, Draw }
+
+    public sealed class AnchorGameResult
+    {
+        public string OpeningFen;
+        public bool TaperedPlayedWhite;
+        public Chess.Core.Rules.GameResult Outcome;
+        public System.Collections.Generic.List<Chess.Core.Moves.Move> Moves;
+        public int Plies;
+
+        public AnchorOutcome FromTaperedPerspective
+        {
+            get
+            {
+                if (Outcome == Chess.Core.Rules.GameResult.WhiteWinsByCheckmate)
+                    return TaperedPlayedWhite ? AnchorOutcome.TaperedWin : AnchorOutcome.TaperedLoss;
+                if (Outcome == Chess.Core.Rules.GameResult.BlackWinsByCheckmate)
+                    return TaperedPlayedWhite ? AnchorOutcome.TaperedLoss : AnchorOutcome.TaperedWin;
+                return AnchorOutcome.Draw;
+            }
         }
     }
 
@@ -72,6 +100,130 @@ namespace Chess.Tools
             }
 
             throw new InvalidOperationException("No crossover found despite bracketing guards.");
+        }
+
+        private const int MaximumPliesBeforeAdjudication = 400;
+
+        public static AnchorGameResult PlayAnchorGame(EngineConfig taperedConfig, bool taperedPlaysWhite,
+                                                      StockfishBridge stockfishBridge, string openingFen, int timeMs)
+        {
+            BoardState board = FenParser.Parse(openingFen);
+            var repetitionHistory = new RepetitionHistory();
+            repetitionHistory.Push(board.ZobristKey);
+            var movesPlayed = new List<Move>();
+
+            for (int plyIndex = 0; plyIndex < MaximumPliesBeforeAdjudication; plyIndex++)
+            {
+                GameResult positionResult = GameStateChecker.Evaluate(board);
+                if (positionResult != GameResult.Ongoing)
+                    return BuildAnchorGameResult(openingFen, taperedPlaysWhite, positionResult, movesPlayed, plyIndex);
+
+                if (repetitionHistory.IsThreefold(board.ZobristKey))
+                    return BuildAnchorGameResult(openingFen, taperedPlaysWhite,
+                        GameResult.DrawByThreefoldRepetition, movesPlayed, plyIndex);
+
+                bool taperedToMove = (board.SideToMove == PieceColor.White) == taperedPlaysWhite;
+
+                Move chosenMove;
+                if (taperedToMove)
+                {
+                    chosenMove = SelfPlayArena.ChooseMoveDetailed(board, taperedConfig).Move;
+                }
+                else
+                {
+                    string fen = FenParser.ToFen(board);
+                    string uciMove = stockfishBridge.BestMove(fen, timeMs);
+                    if (!UciMoveParser.TryParseUciMove(board, uciMove, out chosenMove))
+                        throw new InvalidOperationException(
+                            $"Stockfish returned a move that is not legal in the position. fen=\"{fen}\" move=\"{uciMove}\".");
+                }
+
+                MoveExecutor.MakeMove(board, chosenMove);
+                movesPlayed.Add(chosenMove);
+                repetitionHistory.Push(board.ZobristKey);
+            }
+
+            return BuildAnchorGameResult(openingFen, taperedPlaysWhite,
+                GameResult.DrawByFiftyMoveRule, movesPlayed, MaximumPliesBeforeAdjudication);
+        }
+
+        private static AnchorGameResult BuildAnchorGameResult(string openingFen, bool taperedPlaysWhite,
+                                                              GameResult outcome, List<Move> movesPlayed, int plies)
+        {
+            return new AnchorGameResult
+            {
+                OpeningFen = openingFen,
+                TaperedPlayedWhite = taperedPlaysWhite,
+                Outcome = outcome,
+                Moves = movesPlayed,
+                Plies = plies
+            };
+        }
+
+        public static AnchorLevelResult RunLevel(EngineConfig taperedConfig, StockfishBridge stockfishBridge,
+                                                  int uciElo, int games, int timeMs, int baseSeed,
+                                                  Action<int, AnchorGameResult> onGameComplete)
+        {
+            stockfishBridge.SetStrength(uciElo);
+            var levelResult = new AnchorLevelResult { UciElo = uciElo, Games = games };
+
+            for (int gameIndex = 0; gameIndex < games; gameIndex++)
+            {
+                stockfishBridge.StartNewGame();
+                OpeningBook.SharedRandom = new Random(baseSeed + gameIndex + 1);
+                bool taperedPlaysWhite = gameIndex % 2 == 0;
+
+                AnchorGameResult gameResult = PlayAnchorGame(
+                    taperedConfig, taperedPlaysWhite, stockfishBridge, SelfPlayArena.StartPositionFen, timeMs);
+
+                switch (gameResult.FromTaperedPerspective)
+                {
+                    case AnchorOutcome.TaperedWin: levelResult.TaperedWins++; break;
+                    case AnchorOutcome.TaperedLoss: levelResult.TaperedLosses++; break;
+                    default: levelResult.Draws++; break;
+                }
+                onGameComplete?.Invoke(gameIndex, gameResult);
+            }
+            return levelResult;
+        }
+
+        public static SelfPlayArena.MatchResult ToMatchResult(AnchorGameResult gameResult,
+                                                              string taperedName, string stockfishName)
+        {
+            return new SelfPlayArena.MatchResult
+            {
+                White = gameResult.TaperedPlayedWhite ? taperedName : stockfishName,
+                Black = gameResult.TaperedPlayedWhite ? stockfishName : taperedName,
+                OpeningFen = gameResult.OpeningFen,
+                Outcome = gameResult.Outcome,
+                Plies = gameResult.Plies,
+                Moves = gameResult.Moves,
+                ConfigurationAPlayedWhite = gameResult.TaperedPlayedWhite
+            };
+        }
+
+        public static string BuildCsv(IReadOnlyList<AnchorLevelResult> levelResults, AnchorCrossover crossover,
+                                       int timeMs, string stockfishLabel, DateTime captureDate)
+        {
+            string crossoverText = crossover.BelowFloor ? $"< {crossover.EstimatedElo:F0}"
+                : crossover.AboveCeiling ? $"> {crossover.EstimatedElo:F0}"
+                : $"~= {crossover.EstimatedElo:F0}";
+
+            var csvBuilder = new StringBuilder();
+            csvBuilder.AppendLine($"# crossover: tapered {crossoverText} Elo (50% vs strength-limited Stockfish); "
+                + $"{timeMs} ms/move; {captureDate:yyyy-MM-dd}; {stockfishLabel}");
+            csvBuilder.AppendLine("uciElo,games,taperedWins,taperedLosses,draws,taperedScorePct,eloDiff,eloMargin");
+
+            foreach (AnchorLevelResult levelResult in levelResults)
+            {
+                double eloDiff = EloDifference(levelResult.TaperedWins, levelResult.TaperedLosses, levelResult.Draws);
+                double eloMargin = EloMargin(levelResult.Games);
+                csvBuilder.AppendLine(
+                    $"{levelResult.UciElo},{levelResult.Games},{levelResult.TaperedWins},"
+                    + $"{levelResult.TaperedLosses},{levelResult.Draws},"
+                    + $"{levelResult.TaperedScorePercent:F1},{eloDiff:F1},{eloMargin:F1}");
+            }
+            return csvBuilder.ToString();
         }
     }
 }
