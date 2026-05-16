@@ -99,7 +99,7 @@ namespace Chess.Tools
                 }
             }
 
-            throw new InvalidOperationException("No crossover found despite bracketing guards.");
+            return new AnchorCrossover(sortedLevels[0].UciElo, belowFloor: false, aboveCeiling: false);
         }
 
         private const int MaximumPliesBeforeAdjudication = 400;

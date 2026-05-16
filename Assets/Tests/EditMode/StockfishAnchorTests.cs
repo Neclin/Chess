@@ -83,6 +83,19 @@ namespace Chess.Core.Tests
         }
 
         [Test]
+        public void InterpolateCrossover_SingleLevelAtFiftyPercent_ReturnsThatLevel()
+        {
+            var levelResults = new List<AnchorLevelResult>
+            {
+                new AnchorLevelResult { UciElo = 1320, Games = 2, TaperedWins = 1, TaperedLosses = 1, Draws = 0 }
+            };
+            AnchorCrossover crossover = StockfishAnchor.InterpolateCrossover(levelResults);
+            Assert.IsFalse(crossover.BelowFloor);
+            Assert.IsFalse(crossover.AboveCeiling);
+            Assert.AreEqual(1320.0, crossover.EstimatedElo, 0.001);
+        }
+
+        [Test]
         public void BuildCsv_EmitsCommentLineHeaderAndOneRowPerLevel()
         {
             var levelResults = new List<AnchorLevelResult>
