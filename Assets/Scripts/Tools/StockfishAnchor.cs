@@ -170,6 +170,7 @@ namespace Chess.Tools
             for (int gameIndex = 0; gameIndex < games; gameIndex++)
             {
                 stockfishBridge.StartNewGame();
+                MinimaxSearch.ResetTTStats();
                 OpeningBook.SharedRandom = new Random(baseSeed + gameIndex + 1);
                 bool taperedPlaysWhite = gameIndex % 2 == 0;
 

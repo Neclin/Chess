@@ -65,6 +65,7 @@ namespace Chess.Anchor
                     Console.WriteLine($"level UCI_Elo={uciElo}: playing {gamesPerLevel} games at {timeMs} ms/move...");
                     string levelPgnDirectory = Path.Combine(pgnRootDirectory, $"elo-{uciElo}");
                     Directory.CreateDirectory(levelPgnDirectory);
+                    int runningWins = 0, runningLosses = 0, runningDraws = 0;
 
                     AnchorLevelResult levelResult = StockfishAnchor.RunLevel(
                         taperedConfig, stockfishBridge, uciElo, gamesPerLevel, timeMs, baseSeed,
@@ -75,6 +76,22 @@ namespace Chess.Anchor
                             string pgn = SelfPlayArena.WriteMatchPgn(matchResult, $"stockfish-anchor-{uciElo}", gameIndex + 1);
                             string pgnFileName = $"game-{gameIndex + 1:D4}-{matchResult.White}-vs-{matchResult.Black}.pgn";
                             File.WriteAllText(Path.Combine(levelPgnDirectory, pgnFileName), pgn);
+
+                            switch (gameResult.FromTaperedPerspective)
+                            {
+                                case AnchorOutcome.TaperedWin: runningWins++; break;
+                                case AnchorOutcome.TaperedLoss: runningLosses++; break;
+                                default: runningDraws++; break;
+                            }
+                            string taperedColour = gameResult.TaperedPlayedWhite ? "W" : "B";
+                            string outcomeLabel = gameResult.FromTaperedPerspective switch
+                            {
+                                AnchorOutcome.TaperedWin => "win",
+                                AnchorOutcome.TaperedLoss => "loss",
+                                _ => "draw"
+                            };
+                            Console.WriteLine($"  [{gameIndex + 1}/{gamesPerLevel}] tapered({taperedColour}) {outcomeLabel} "
+                                + $"({gameResult.Outcome}, {gameResult.Plies} plies) | {runningWins}W/{runningLosses}L/{runningDraws}D");
                         });
 
                     levelResults.Add(levelResult);
