@@ -2,7 +2,6 @@ using Chess.Core.Board;
 
 namespace Chess.Core.Search
 {
-    // Material values and piece-square tables: https://www.chessprogramming.org/Simplified_Evaluation_Function
     public static class Evaluator
     {
         public static readonly int[] MaterialValueByPieceType =
@@ -90,25 +89,32 @@ namespace Chess.Core.Search
 
         public static int Evaluate(BoardState board)
         {
-            int whiteScore = ScoreSide(board, PieceColor.White);
-            int blackScore = ScoreSide(board, PieceColor.Black);
+            if ((MinimaxSearch.Features & SearchFeatureFlags.UseTaperedEval) == 0)
+                return EvaluateLegacy(board);
+            return EvaluateTapered(board);
+        }
+
+        internal static int EvaluateLegacy(BoardState board)
+        {
+            int whiteScore = ScoreSideLegacy(board, PieceColor.White);
+            int blackScore = ScoreSideLegacy(board, PieceColor.Black);
             int scoreFromWhitePerspective = whiteScore - blackScore;
             return board.SideToMove == PieceColor.White ? scoreFromWhitePerspective : -scoreFromWhitePerspective;
         }
 
-        private static int ScoreSide(BoardState board, PieceColor pieceColor)
+        private static int ScoreSideLegacy(BoardState board, PieceColor pieceColor)
         {
             int sideScore = 0;
-            sideScore += ScorePieces(board.BitboardFor(PieceType.Pawn,   pieceColor), pieceColor, PieceType.Pawn,   PawnPieceSquareTable);
-            sideScore += ScorePieces(board.BitboardFor(PieceType.Knight, pieceColor), pieceColor, PieceType.Knight, KnightPieceSquareTable);
-            sideScore += ScorePieces(board.BitboardFor(PieceType.Bishop, pieceColor), pieceColor, PieceType.Bishop, BishopPieceSquareTable);
-            sideScore += ScorePieces(board.BitboardFor(PieceType.Rook,   pieceColor), pieceColor, PieceType.Rook,   RookPieceSquareTable);
-            sideScore += ScorePieces(board.BitboardFor(PieceType.Queen,  pieceColor), pieceColor, PieceType.Queen,  QueenPieceSquareTable);
-            sideScore += ScorePieces(board.BitboardFor(PieceType.King,   pieceColor), pieceColor, PieceType.King,   KingPieceSquareTable);
+            sideScore += ScorePiecesLegacy(board.BitboardFor(PieceType.Pawn,   pieceColor), pieceColor, PieceType.Pawn,   PawnPieceSquareTable);
+            sideScore += ScorePiecesLegacy(board.BitboardFor(PieceType.Knight, pieceColor), pieceColor, PieceType.Knight, KnightPieceSquareTable);
+            sideScore += ScorePiecesLegacy(board.BitboardFor(PieceType.Bishop, pieceColor), pieceColor, PieceType.Bishop, BishopPieceSquareTable);
+            sideScore += ScorePiecesLegacy(board.BitboardFor(PieceType.Rook,   pieceColor), pieceColor, PieceType.Rook,   RookPieceSquareTable);
+            sideScore += ScorePiecesLegacy(board.BitboardFor(PieceType.Queen,  pieceColor), pieceColor, PieceType.Queen,  QueenPieceSquareTable);
+            sideScore += ScorePiecesLegacy(board.BitboardFor(PieceType.King,   pieceColor), pieceColor, PieceType.King,   KingPieceSquareTable);
             return sideScore;
         }
 
-        private static int ScorePieces(ulong pieceBitboard, PieceColor pieceColor, PieceType pieceType, int[] pieceSquareTable)
+        private static int ScorePiecesLegacy(ulong pieceBitboard, PieceColor pieceColor, PieceType pieceType, int[] pieceSquareTable)
         {
             int materialValue = MaterialValueByPieceType[(int)pieceType];
             int pieceScore = 0;
@@ -119,6 +125,41 @@ namespace Chess.Core.Search
                 pieceScore += materialValue + pieceSquareTable[tableIndex];
             }
             return pieceScore;
+        }
+
+        private static int EvaluateTapered(BoardState board)
+        {
+            int gamePhase = GamePhase.Compute(board);
+            int middlegameAccumulator = 0;
+            int endgameAccumulator = 0;
+
+            for (int colorIndex = 0; colorIndex < 2; colorIndex++)
+            {
+                PieceColor pieceColor = (PieceColor)colorIndex;
+                int colorSign = pieceColor == PieceColor.White ? 1 : -1;
+                for (int pieceTypeIndex = (int)PieceType.Pawn; pieceTypeIndex <= (int)PieceType.King; pieceTypeIndex++)
+                {
+                    PieceType pieceType = (PieceType)pieceTypeIndex;
+                    int materialValue = MaterialValueByPieceType[pieceTypeIndex];
+                    int[] middlegameTable = PieceSquareTables.MiddlegameTableForPieceType(pieceType);
+                    int[] endgameTable    = PieceSquareTables.EndgameTableForPieceType(pieceType);
+
+                    ulong pieceBitboard = board.BitboardFor(pieceType, pieceColor);
+                    while (pieceBitboard != 0)
+                    {
+                        int squareIndex = Bitboard.PopLowestSetBitIndex(ref pieceBitboard);
+                        int tableIndex  = pieceColor == PieceColor.White ? squareIndex : squareIndex ^ 56;
+                        middlegameAccumulator += colorSign * (materialValue + middlegameTable[tableIndex]);
+                        endgameAccumulator    += colorSign * (materialValue + endgameTable[tableIndex]);
+                    }
+                }
+            }
+
+            int taperedScoreFromWhitePerspective =
+                (middlegameAccumulator * gamePhase + endgameAccumulator * (GamePhase.MaximumPhase - gamePhase))
+                / GamePhase.MaximumPhase;
+
+            return board.SideToMove == PieceColor.White ? taperedScoreFromWhitePerspective : -taperedScoreFromWhitePerspective;
         }
     }
 }

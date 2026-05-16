@@ -14,11 +14,12 @@ namespace Chess.Tools
         {
             var fullOptimisationConfig = new EngineConfig
             {
-                Name = "full",
+                Name = "tapered",
                 UseTranspositionTable = true,
                 UseMoveOrdering = true,
                 UseMagicBitboards = true,
                 UseQuiescence = true,
+                UseTaperedEval = true,
                 Depth = 4
             };
             var baselineConfig = new EngineConfig
@@ -28,6 +29,7 @@ namespace Chess.Tools
                 UseMoveOrdering = false,
                 UseMagicBitboards = false,
                 UseQuiescence = false,
+                UseTaperedEval = false,
                 Depth = 4
             };
 

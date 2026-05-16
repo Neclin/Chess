@@ -22,27 +22,26 @@ namespace Chess.Benchmark
             "4k3/p7/1p6/2p5/3p4/4P3/5P2/4K3 w - - 0 1"
         };
 
+        private static readonly string[] CumulativeConfigChain = { "baseline", "tt", "ordering", "magic", "qsearch", "tapered" };
+
         private static readonly int[] DefaultBenchmarkDepths = { 5, 6 };
 
         public static int Main(string[] commandLineArguments)
         {
             int[] depths = ParseDepthsFromArgs(commandLineArguments);
 
-            int totalCells = 8 * depths.Length * BenchmarkFens.Length;
+            int totalCells = CumulativeConfigChain.Length * depths.Length * BenchmarkFens.Length;
             int completedCells = 0;
             var totalStopwatch = Stopwatch.StartNew();
 
             var fullCsvBuilder = new StringBuilder();
-            fullCsvBuilder.AppendLine(BenchmarkRunner.CsvHeader);
+            fullCsvBuilder.Append("config,").AppendLine(BenchmarkRunner.CsvHeader);
 
-            Console.WriteLine($"Chess.Benchmark — {totalCells} cells (8 combos x {depths.Length} depths x {BenchmarkFens.Length} fens), depths={string.Join(",", depths)}");
+            Console.WriteLine($"Chess.Benchmark — {totalCells} cells ({CumulativeConfigChain.Length} configs x {depths.Length} depths x {BenchmarkFens.Length} fens), depths={string.Join(",", depths)}");
 
-            for (int flagCombination = 7; flagCombination >= 0; flagCombination--)
+            foreach (string configurationName in CumulativeConfigChain)
             {
-                bool useTranspositionTable = (flagCombination & 1) != 0;
-                bool useMoveOrdering = (flagCombination & 2) != 0;
-                bool useMagicBitboards = (flagCombination & 4) != 0;
-                string flagLabel = $"TT={BinaryDigit(useTranspositionTable)} ord={BinaryDigit(useMoveOrdering)} mag={BinaryDigit(useMagicBitboards)}";
+                EngineConfig configurationTemplate = SelfPlayArena.CloneNamedConfig(configurationName, searchDepth: 0, timeBudgetMs: 0);
 
                 foreach (int depth in depths)
                 {
@@ -52,14 +51,16 @@ namespace Chess.Benchmark
                         string singleFenCsv = BenchmarkRunner.RunCsv(
                             new[] { BenchmarkFens[fenIndex] },
                             depth,
-                            useTranspositionTable,
-                            useMoveOrdering,
-                            useMagicBitboards);
+                            configurationTemplate.UseTranspositionTable,
+                            configurationTemplate.UseMoveOrdering,
+                            configurationTemplate.UseMagicBitboards,
+                            configurationTemplate.UseQuiescence,
+                            configurationTemplate.UseTaperedEval);
                         cellStopwatch.Stop();
 
-                        AppendDataRowsOnly(fullCsvBuilder, singleFenCsv);
+                        AppendDataRowsOnlyPrefixedWithConfig(fullCsvBuilder, singleFenCsv, configurationName);
                         completedCells++;
-                        Console.WriteLine($"[{completedCells}/{totalCells}] {flagLabel} depth={depth} fen={fenIndex + 1}/{BenchmarkFens.Length} took={FormatDuration(cellStopwatch.Elapsed.TotalSeconds)}");
+                        Console.WriteLine($"[{completedCells}/{totalCells}] config={configurationName} depth={depth} fen={fenIndex + 1}/{BenchmarkFens.Length} took={FormatDuration(cellStopwatch.Elapsed.TotalSeconds)}");
                     }
                 }
             }
@@ -91,14 +92,12 @@ namespace Chess.Benchmark
             return parsedDepths.Count > 0 ? parsedDepths.ToArray() : DefaultBenchmarkDepths;
         }
 
-        private static string BinaryDigit(bool flag) => flag ? "1" : "0";
-
-        private static void AppendDataRowsOnly(StringBuilder destination, string csvWithHeader)
+        private static void AppendDataRowsOnlyPrefixedWithConfig(StringBuilder destination, string csvWithHeader, string configurationName)
         {
             string[] lines = csvWithHeader.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
             for (int lineIndex = 1; lineIndex < lines.Length; lineIndex++)
             {
-                destination.AppendLine(lines[lineIndex]);
+                destination.Append(configurationName).Append(',').AppendLine(lines[lineIndex]);
             }
         }
 

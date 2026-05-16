@@ -14,5 +14,6 @@
     <Compile Include="Program.cs" />
     <Compile Include="..\..\Assets\Scripts\Core\**\*.cs" />
     <Compile Include="..\..\Assets\Scripts\Tools\BenchmarkRunner.cs" />
+    <Compile Include="..\..\Assets\Scripts\Tools\SelfPlayArena.cs" />
   </ItemGroup>
 </Project>

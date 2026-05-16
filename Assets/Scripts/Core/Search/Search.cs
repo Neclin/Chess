@@ -36,7 +36,8 @@ namespace Chess.Core.Search
         UseMoveOrdering = 2,
         UseMagicBitboards = 4,
         UseQuiescence = 8,
-        All = UseTranspositionTable | UseMoveOrdering | UseMagicBitboards | UseQuiescence
+        UseTaperedEval = 16,
+        All = UseTranspositionTable | UseMoveOrdering | UseMagicBitboards | UseQuiescence | UseTaperedEval
     }
 
     public static class MinimaxSearch
@@ -50,13 +51,14 @@ namespace Chess.Core.Search
 
         private static TranspositionTable _transpositionTable = new TranspositionTable(sizeMegabytes: 64);
 
-        public static void ConfigFlags(bool useTranspositionTable, bool useMoveOrdering, bool useMagicBitboards, bool useQuiescence)
+        public static void ConfigFlags(bool useTranspositionTable, bool useMoveOrdering, bool useMagicBitboards, bool useQuiescence, bool useTaperedEval)
         {
             SearchFeatureFlags configuredFlags = SearchFeatureFlags.None;
             if (useTranspositionTable) configuredFlags |= SearchFeatureFlags.UseTranspositionTable;
             if (useMoveOrdering) configuredFlags |= SearchFeatureFlags.UseMoveOrdering;
             if (useMagicBitboards) configuredFlags |= SearchFeatureFlags.UseMagicBitboards;
             if (useQuiescence) configuredFlags |= SearchFeatureFlags.UseQuiescence;
+            if (useTaperedEval) configuredFlags |= SearchFeatureFlags.UseTaperedEval;
             Features = configuredFlags;
             SlidingAttacks.UseMagicBitboards = useMagicBitboards;
         }

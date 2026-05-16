@@ -51,7 +51,7 @@ namespace Chess.Unity.UI
             {
                 ConfigBDropdown.ClearOptions();
                 ConfigBDropdown.AddOptions(dropdownOptions);
-                ConfigBDropdown.value = _configurationNamesInDropdownOrder.IndexOf("full");
+                ConfigBDropdown.value = _configurationNamesInDropdownOrder.IndexOf("tapered");
                 if (ConfigBDropdown.value < 0) ConfigBDropdown.value = dropdownOptions.Count - 1;
                 ConfigBDropdown.RefreshShownValue();
             }

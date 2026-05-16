@@ -8,9 +8,9 @@ namespace Chess.Tools
 {
     public static class BenchmarkRunner
     {
-        public const string CsvHeader = "fen,depth,nodes,timeMs,nps,bestMove,useTT,useOrdering,useMagic,useQuiescence,peakBytes,ttFillPct";
+        public const string CsvHeader = "fen,depth,nodes,timeMs,nps,bestMove,useTT,useOrdering,useMagic,useQuiescence,useTaperedEval,peakBytes,ttFillPct";
 
-        public static string RunCsv(string[] fens, int depth, bool useTranspositionTable, bool useMoveOrdering, bool useMagicBitboards, bool useQuiescence)
+        public static string RunCsv(string[] fens, int depth, bool useTranspositionTable, bool useMoveOrdering, bool useMagicBitboards, bool useQuiescence, bool useTaperedEval)
         {
             var csvBuilder = new StringBuilder();
             csvBuilder.AppendLine(CsvHeader);
@@ -18,7 +18,7 @@ namespace Chess.Tools
             foreach (var fen in fens)
             {
                 var board = FenParser.Parse(fen);
-                MinimaxSearch.ConfigFlags(useTranspositionTable, useMoveOrdering, useMagicBitboards, useQuiescence);
+                MinimaxSearch.ConfigFlags(useTranspositionTable, useMoveOrdering, useMagicBitboards, useQuiescence, useTaperedEval);
                 MinimaxSearch.ResetTTStats();
 
                 long managedHeapBeforeSearchBytes = System.GC.GetTotalMemory(forceFullCollection: false);
@@ -42,6 +42,7 @@ namespace Chess.Tools
                           .Append(useMoveOrdering).Append(',')
                           .Append(useMagicBitboards).Append(',')
                           .Append(useQuiescence).Append(',')
+                          .Append(useTaperedEval).Append(',')
                           .Append(peakWorkingSetBytes).Append(',')
                           .Append(transpositionTableFillPercent.ToString("F2", CultureInfo.InvariantCulture))
                           .AppendLine();

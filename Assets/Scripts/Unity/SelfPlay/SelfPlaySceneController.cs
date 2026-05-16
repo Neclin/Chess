@@ -38,7 +38,7 @@ namespace Chess.Unity
         [Header("Auto-start session on scene load (skip picker — for quick visual verification)")]
         public bool AutoStartOnSceneLoad = false;
         public string AutoStartConfigA = "baseline";
-        public string AutoStartConfigB = "full";
+        public string AutoStartConfigB = "tapered";
         public int AutoStartGames = 3;
         public int AutoStartDepth = 3;
         public int AutoStartTimeMs = 0;

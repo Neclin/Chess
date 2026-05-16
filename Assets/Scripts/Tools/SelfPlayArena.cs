@@ -17,6 +17,7 @@ namespace Chess.Tools
         public bool UseMoveOrdering = true;
         public bool UseMagicBitboards = true;
         public bool UseQuiescence = true;
+        public bool UseTaperedEval = true;
         public int Depth = 4;
         public int TimeMs = 0;
     }
@@ -28,13 +29,12 @@ namespace Chess.Tools
 
         public static readonly Dictionary<string, EngineConfig> NamedConfigs = new Dictionary<string, EngineConfig>(StringComparer.OrdinalIgnoreCase)
         {
-            ["baseline"]         = new EngineConfig { Name = "baseline",         UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false },
-            ["tt"]               = new EngineConfig { Name = "tt",               UseTranspositionTable = true,  UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false },
-            ["ordering"]         = new EngineConfig { Name = "ordering",         UseTranspositionTable = false, UseMoveOrdering = true,  UseMagicBitboards = false, UseQuiescence = false },
-            ["magic"]            = new EngineConfig { Name = "magic",            UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = true,  UseQuiescence = false },
-            ["tt_ordering"]      = new EngineConfig { Name = "tt_ordering",      UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = false, UseQuiescence = false },
-            ["full_no_qsearch"]  = new EngineConfig { Name = "full_no_qsearch",  UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = false },
-            ["full"]             = new EngineConfig { Name = "full",             UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = true  }
+            ["baseline"] = new EngineConfig { Name = "baseline", UseTranspositionTable = false, UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false, UseTaperedEval = false },
+            ["tt"]       = new EngineConfig { Name = "tt",       UseTranspositionTable = true,  UseMoveOrdering = false, UseMagicBitboards = false, UseQuiescence = false, UseTaperedEval = false },
+            ["ordering"] = new EngineConfig { Name = "ordering", UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = false, UseQuiescence = false, UseTaperedEval = false },
+            ["magic"]    = new EngineConfig { Name = "magic",    UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = false, UseTaperedEval = false },
+            ["qsearch"]  = new EngineConfig { Name = "qsearch",  UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = true,  UseTaperedEval = false },
+            ["tapered"]  = new EngineConfig { Name = "tapered",  UseTranspositionTable = true,  UseMoveOrdering = true,  UseMagicBitboards = true,  UseQuiescence = true,  UseTaperedEval = true  }
         };
 
         public static EngineConfig CloneNamedConfig(string configurationName, int searchDepth, int timeBudgetMs)
@@ -48,6 +48,7 @@ namespace Chess.Tools
                 UseMoveOrdering = template.UseMoveOrdering,
                 UseMagicBitboards = template.UseMagicBitboards,
                 UseQuiescence = template.UseQuiescence,
+                UseTaperedEval = template.UseTaperedEval,
                 Depth = searchDepth,
                 TimeMs = timeBudgetMs
             };
@@ -103,7 +104,8 @@ namespace Chess.Tools
                 sideConfig.UseTranspositionTable,
                 sideConfig.UseMoveOrdering,
                 sideConfig.UseMagicBitboards,
-                sideConfig.UseQuiescence);
+                sideConfig.UseQuiescence,
+                sideConfig.UseTaperedEval);
 
             MinimaxSearch.ResetTTStats();
 

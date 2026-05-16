@@ -14,7 +14,7 @@ namespace Chess.Core.Tests
         [TearDown]
         public void RestoreDefaultSearchFlags()
         {
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true, useTaperedEval: true);
         }
 
         [Test, Timeout(60000)]
@@ -104,13 +104,15 @@ namespace Chess.Core.Tests
         [Test]
         public void CloneNamedConfig_AppliesDepthAndTimeOverrides()
         {
-            EngineConfig fullClone = SelfPlayArena.CloneNamedConfig("full", searchDepth: 7, timeBudgetMs: 500);
-            Assert.AreEqual("full", fullClone.Name);
-            Assert.IsTrue(fullClone.UseTranspositionTable);
-            Assert.IsTrue(fullClone.UseMoveOrdering);
-            Assert.IsTrue(fullClone.UseMagicBitboards);
-            Assert.AreEqual(7, fullClone.Depth);
-            Assert.AreEqual(500, fullClone.TimeMs);
+            EngineConfig taperedClone = SelfPlayArena.CloneNamedConfig("tapered", searchDepth: 7, timeBudgetMs: 500);
+            Assert.AreEqual("tapered", taperedClone.Name);
+            Assert.IsTrue(taperedClone.UseTranspositionTable);
+            Assert.IsTrue(taperedClone.UseMoveOrdering);
+            Assert.IsTrue(taperedClone.UseMagicBitboards);
+            Assert.IsTrue(taperedClone.UseQuiescence);
+            Assert.IsTrue(taperedClone.UseTaperedEval);
+            Assert.AreEqual(7, taperedClone.Depth);
+            Assert.AreEqual(500, taperedClone.TimeMs);
         }
     }
 }

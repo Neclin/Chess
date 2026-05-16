@@ -14,7 +14,7 @@ if [ ! -f "$BOOK_PATH" ]; then
     exit 1
 fi
 
-PROGRESSION_CHAIN=(baseline tt tt_ordering full_no_qsearch full)
+PROGRESSION_CHAIN=(baseline tt ordering magic qsearch tapered)
 
 mkdir -p "$OUTPUT_ROOT"
 

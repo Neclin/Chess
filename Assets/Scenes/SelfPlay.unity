@@ -11623,7 +11623,7 @@ MonoBehaviour:
   SummaryDialog: {fileID: 1567735019}
   AutoStartOnSceneLoad: 1
   AutoStartConfigA: baseline
-  AutoStartConfigB: full
+  AutoStartConfigB: tapered
   AutoStartGames: 3
   AutoStartDepth: 64
   AutoStartTimeMs: 500

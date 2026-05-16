@@ -15,7 +15,7 @@ namespace Chess.Core.Tests
         [TearDown]
         public void RestoreDefaultSearchFlags()
         {
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true, useTaperedEval: true);
             MinimaxSearch.ResetTTStats();
         }
 

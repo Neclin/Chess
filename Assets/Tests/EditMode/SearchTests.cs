@@ -16,7 +16,7 @@ namespace Chess.Core.Tests
         [TearDown]
         public void RestoreDefaultSearchFlags()
         {
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true, useTaperedEval: true);
             MinimaxSearch.ResetTTStats();
         }
 
@@ -40,7 +40,7 @@ namespace Chess.Core.Tests
         public void MateInOne_ScoreEncodesDistanceFromRoot()
         {
             MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
-                                      useMagicBitboards: true, useQuiescence: false);
+                                      useMagicBitboards: true, useQuiescence: false, useTaperedEval: true);
             var board = FenParser.Parse(MateInOneFen);
             var searchResult = MinimaxSearch.FindBestMove(board, depth: 3);
 
@@ -52,7 +52,7 @@ namespace Chess.Core.Tests
         public void MateScore_IdenticalAcrossDifferentSearchDepths()
         {
             MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
-                                      useMagicBitboards: true, useQuiescence: false);
+                                      useMagicBitboards: true, useQuiescence: false, useTaperedEval: true);
 
             var boardForShallowSearch = FenParser.Parse(MateInOneFen);
             var boardForDeepSearch = FenParser.Parse(MateInOneFen);
@@ -152,7 +152,7 @@ namespace Chess.Core.Tests
         public void FindBestMove_PartialPvCarriesLegalMoveWhenRegimeHit()
         {
             MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true,
-                                      useMagicBitboards: true, useQuiescence: false);
+                                      useMagicBitboards: true, useQuiescence: false, useTaperedEval: true);
             var board = FenParser.Parse(KiwipeteFen);
             MinimaxSearch.FindBestMove(board, depth: 1);
 
@@ -200,7 +200,7 @@ namespace Chess.Core.Tests
         public void FindBestMove_PreviousIterationBestMove_DoesNotChangeBestScoreAtFullDepth()
         {
             MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
-                                      useMagicBitboards: true, useQuiescence: false);
+                                      useMagicBitboards: true, useQuiescence: false, useTaperedEval: true);
             var board = FenParser.Parse(KiwipeteFen);
             var legalMoves = new List<Move>(128);
             MoveGenerator.GenerateLegal(board, legalMoves);
@@ -217,7 +217,7 @@ namespace Chess.Core.Tests
         public void FindBestMove_PreviousIterationBestMove_HoistedAtRootEvenWithMoveOrderingDisabled()
         {
             MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: false,
-                                      useMagicBitboards: true, useQuiescence: false);
+                                      useMagicBitboards: true, useQuiescence: false, useTaperedEval: true);
             var board = FenParser.Parse(KiwipeteFen);
             var legalMoves = new List<Move>(128);
             MoveGenerator.GenerateLegal(board, legalMoves);
@@ -234,7 +234,7 @@ namespace Chess.Core.Tests
         public void Quiescence_DetectsMate_WhenInCheckWithNoLegalMoves()
         {
             MinimaxSearch.ConfigFlags(useTranspositionTable: false, useMoveOrdering: true,
-                                      useMagicBitboards: true, useQuiescence: true);
+                                      useMagicBitboards: true, useQuiescence: true, useTaperedEval: true);
             var board = FenParser.Parse(MateInOneFen);
             var result = MinimaxSearch.FindBestMove(board, depth: 1);
 
@@ -245,7 +245,7 @@ namespace Chess.Core.Tests
         [Test]
         public void Quiescence_QuietPosition_PicksALegalMove()
         {
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true, useTaperedEval: true);
             var board = FenParser.Parse(FenParserTests.StartFen);
             var searchResult = MinimaxSearch.FindBestMove(board, depth: 1);
 
@@ -260,12 +260,12 @@ namespace Chess.Core.Tests
         {
             var board = FenParser.Parse("4k3/8/8/5n2/3p4/8/3Q4/4K3 w - - 0 1");
 
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: false);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: false, useTaperedEval: true);
             var withoutQsearch = MinimaxSearch.FindBestMove(board, depth: 1);
             Assert.AreEqual(Square.FromAlgebraic("d4"), withoutQsearch.BestMove.ToSquare,
                 "without qsearch, naive depth-1 should grab the defended pawn (no recapture seen)");
 
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true, useTaperedEval: true);
             var withQsearch = MinimaxSearch.FindBestMove(board, depth: 1);
             Assert.AreNotEqual(Square.FromAlgebraic("d4"), withQsearch.BestMove.ToSquare,
                 "qsearch should see the knight recapture and refuse Qxd4 (queen for pawn)");
@@ -274,7 +274,7 @@ namespace Chess.Core.Tests
         [Test]
         public void Quiescence_HonoursDeadline()
         {
-            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true);
+            MinimaxSearch.ConfigFlags(useTranspositionTable: true, useMoveOrdering: true, useMagicBitboards: true, useQuiescence: true, useTaperedEval: true);
             var board = FenParser.Parse(KiwipeteFen);
             var elapsedTimer = Stopwatch.StartNew();
             var oneMillisecondDeadline = new SearchDeadline(elapsedTimer, deadlineMilliseconds: 1);
