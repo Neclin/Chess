@@ -12,9 +12,16 @@ namespace Chess.Tools
 
         private readonly Process stockfishProcess;
 
-        public StockfishBridge()
+        public int UciEloMin { get; private set; } = 1320;
+        public int UciEloMax { get; private set; } = 3190;
+
+        public StockfishBridge() : this(null) { }
+
+        public StockfishBridge(string explicitBinaryPath)
         {
-            string binaryPath = ResolveStockfishBinaryPath();
+            string binaryPath = explicitBinaryPath ?? ResolveStockfishBinaryPath();
+            if (explicitBinaryPath != null && !File.Exists(explicitBinaryPath))
+                throw new FileNotFoundException("Stockfish not found at " + explicitBinaryPath + ".");
 
             stockfishProcess = new Process
             {
@@ -29,7 +36,20 @@ namespace Chess.Tools
             stockfishProcess.Start();
 
             SendCommand("uci");
-            ReadUntilLineStartsWith("uciok");
+            ReadUciResponseCapturingEloRange();
+            SendCommand("isready");
+            ReadUntilLineStartsWith("readyok");
+        }
+
+        public void SetStrength(int uciElo)
+        {
+            SendCommand("setoption name UCI_LimitStrength value true");
+            SendCommand($"setoption name UCI_Elo value {uciElo}");
+        }
+
+        public void StartNewGame()
+        {
+            SendCommand("ucinewgame");
             SendCommand("isready");
             ReadUntilLineStartsWith("readyok");
         }
@@ -97,6 +117,27 @@ namespace Chess.Tools
             }
             throw new InvalidOperationException(
                 $"Stockfish closed stdout before sending \"{token}\".");
+        }
+
+        private void ReadUciResponseCapturingEloRange()
+        {
+            string outputLine;
+            while ((outputLine = stockfishProcess.StandardOutput.ReadLine()) != null)
+            {
+                if (outputLine.StartsWith("option name UCI_Elo "))
+                {
+                    string[] tokens = outputLine.Split(' ');
+                    for (int tokenIndex = 0; tokenIndex < tokens.Length - 1; tokenIndex++)
+                    {
+                        if (tokens[tokenIndex] == "min" && int.TryParse(tokens[tokenIndex + 1], out int minValue))
+                            UciEloMin = minValue;
+                        else if (tokens[tokenIndex] == "max" && int.TryParse(tokens[tokenIndex + 1], out int maxValue))
+                            UciEloMax = maxValue;
+                    }
+                }
+                if (outputLine.StartsWith("uciok")) return;
+            }
+            throw new InvalidOperationException("Stockfish closed stdout before sending \"uciok\".");
         }
 
         private static string ResolveStockfishBinaryPath()

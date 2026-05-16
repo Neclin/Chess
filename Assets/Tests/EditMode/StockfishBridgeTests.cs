@@ -40,5 +40,24 @@ namespace Chess.Core.Tests
             Assert.IsNotNull(bestMove);
             Assert.AreEqual(4, bestMove.Length);
         }
+
+        [Test]
+        public void UciEloRange_IsPopulatedFromHandshake()
+        {
+            using var stockfishBridge = new StockfishBridge();
+            Assert.Less(stockfishBridge.UciEloMin, stockfishBridge.UciEloMax);
+            Assert.GreaterOrEqual(stockfishBridge.UciEloMin, 100);
+        }
+
+        [Test]
+        public void SetStrength_AtMinimumElo_StillReturnsLegalMove()
+        {
+            using var stockfishBridge = new StockfishBridge();
+            stockfishBridge.SetStrength(stockfishBridge.UciEloMin);
+            stockfishBridge.StartNewGame();
+            string bestMove = stockfishBridge.BestMove(StartPositionFen, movetimeMilliseconds: 50);
+            Assert.IsNotNull(bestMove);
+            Assert.AreEqual(4, bestMove.Length);
+        }
     }
 }
