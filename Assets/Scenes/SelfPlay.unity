@@ -4405,7 +4405,7 @@ Canvas:
   m_OverridePixelPerfect: 0
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
-  m_AdditionalShaderChannelsFlag: 0
+  m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
   m_SortingOrder: 100
@@ -4745,7 +4745,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -9978,7 +9978,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -11624,9 +11624,9 @@ MonoBehaviour:
   AutoStartOnSceneLoad: 1
   AutoStartConfigA: baseline
   AutoStartConfigB: tapered
-  AutoStartGames: 3
+  AutoStartGames: 500
   AutoStartDepth: 64
-  AutoStartTimeMs: 500
+  AutoStartTimeMs: 10
 --- !u!4 &1641895008
 Transform:
   m_ObjectHideFlags: 0
